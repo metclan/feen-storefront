@@ -13,12 +13,15 @@ export type Product = {
   price: number;
   originalPrice?: number;
   size: string;
+  stock?: number;
+  trackInventory?: boolean;
   description: string;
   image: { src: string; position?: string; size?: string };
 };
 
 export type Storefront = {
   recoveryEmail?: boolean;
+  branding?: { logo?: string; primary?: string; accent?: string; cta?: string; description?: string };
   contacts?: ContactEntry[];
   name: string;
   wordmark: { text: string; accent: string };

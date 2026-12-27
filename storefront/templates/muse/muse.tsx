@@ -149,8 +149,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   function purchaseButtons(product: Product) {
     return (
       <>
-        <button disabled={cartBusy} className="buy" onClick={() => changeQuantity(product, "standard", 1)}>+ Add to cart</button>
-        <button disabled={cartBusy} className="buy pre" onClick={() => changeQuantity(product, "preorder", 1)}>Pre-order</button>
+        <button disabled={cartBusy || (product.trackInventory && product.stock === 0)} className="buy" onClick={() => changeQuantity(product, "standard", 1)}>+ Add to cart</button>
+        {store.preorder.notice && <button disabled={cartBusy || (product.trackInventory && product.stock === 0)} className="buy pre" onClick={() => changeQuantity(product, "preorder", 1)}>Pre-order</button>}
       </>
     );
   }
@@ -257,12 +257,16 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   }
 
   return (
-    <div className="muse">
-      <button className="notice" onClick={() => setPanel("Delivery")}>{store.preorder.notice}　<Arrow /></button>
+    <div className="muse" style={{ "--wine": store.branding?.primary, "--store-accent": store.branding?.accent } as React.CSSProperties}>
+      {store.preorder.notice && <button className="notice" onClick={() => setPanel("Delivery")}>{store.preorder.notice}　<Arrow /></button>}
       <header>
         <button onClick={() => setPanel("Menu")}>Menu <Arrow /></button>
         <button className="logo" aria-label={`${store.name} home`} onClick={() => showCollection()}>
-          {store.wordmark.text}<span>{store.wordmark.accent}</span>
+          {store.branding?.logo ? (
+            /* Store logos are supplied by merchants and rendered directly without fetching them server-side. */
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={store.branding.logo} alt={store.name} className="store-logo" />
+          ) : <>{store.wordmark.text}{store.wordmark.accent && <span>{store.wordmark.accent}</span>}</>}
         </button>
         <div className="actions">
           <button onClick={showSearch}>Search</button>
@@ -290,8 +294,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                 <small>{selectedProduct.brand} · {selectedProduct.category}</small>
                 <h2>{selectedProduct.name}</h2>
                 {price(selectedProduct)}
-                <p className="stock">●　In stock</p>
-                {store.preorder.notice}.
+                <p className="stock">●　{selectedProduct.trackInventory && selectedProduct.stock === 0 ? "Out of stock" : "In stock"}</p>
+                {store.preorder.notice && `${store.preorder.notice}.`}
                 {purchaseButtons(selectedProduct)}
                 {wishlistButton(selectedProduct, true)}
                 <small>About this product</small>
@@ -313,7 +317,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                   <h1>{store.hero.title}{store.hero.emphasis && <><br /><i>{store.hero.emphasis}</i></>}</h1>
                   {store.hero.caption && <p className="hero-caption">{store.hero.caption}</p>}
                   <button className="link" onClick={() => showCollection(store.hero.category)}>
-                    Shop {store.hero.category.toLowerCase()} <b><Arrow /></b>
+                    {store.branding?.cta || `Shop ${store.hero.category.toLowerCase()}`} <b><Arrow /></b>
                   </button>
                 </div>
               </div>
@@ -385,6 +389,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
         </div>}
         <div>
           <h3>{store.name}</h3>
+          {store.branding?.description && <p>{store.branding.description}</p>}
           Powered by <b>feen</b>
           <button aria-pressed={consent} onClick={() => updateConsent(!consent)}>{consent ? "Turn off optional analytics" : "Allow optional analytics"}</button>
         </div>

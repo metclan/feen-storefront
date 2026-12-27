@@ -9,7 +9,10 @@ const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 export async function resolveStore(hostHeader: string | null) {
   const host = hostHeader?.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
   if (!host) return null;
-  if (host === "localhost" || host === "127.0.0.1") return "muse-beauty";
+  if (host === "localhost" || host === "127.0.0.1") {
+    const local = process.env.FEEN_LOCAL_STOREFRONT_SLUG;
+    return local && slugPattern.test(local) ? local : null;
+  }
   const rootDomain = process.env.FEEN_ROOT_DOMAIN ?? "getfeen.com";
   if (host === rootDomain) return null;
   for (const domain of [rootDomain, "localhost"]) {
