@@ -8,7 +8,8 @@ const credential = /^[0-9a-f-]{36}$/i;
 async function forward(request: NextRequest, context: RouteContext<"/api/storefront/[resource]">) {
   const { resource } = await context.params;
   const method = request.method;
-  if (!((resource === "events" && method === "POST") ||
+  if (!(((resource === "events" || resource === "recover") && method === "POST") ||
+      (resource === "cart-contact" && method === "PUT") ||
       (resource === "cart" && (method === "GET" || method === "PUT")))) {
     return NextResponse.json({ error: "Unknown storefront endpoint." }, { status: 404 });
   }
@@ -44,9 +45,21 @@ async function forward(request: NextRequest, context: RouteContext<"/api/storefr
         "content-type": "application/json",
         "user-agent": request.headers.get("user-agent") ?? "",
         "sec-gpc": request.headers.get("sec-gpc") ?? "",
-        ...(resource === "cart" && cartId ? { "x-feen-cart": cartId } : {}),
+        ...(resource !== "events" && cartId ? { "x-feen-cart": cartId } : {}),
       },
     });
+    const secure = request.nextUrl.protocol === "https:" ||
+      !/^(?:localhost|127\.0\.0\.1|[a-z0-9-]+\.localhost)(?::\d+)?$/i.test(host ?? "");
+    if (resource === "recover" && upstream.ok) {
+      const payload = await upstream.json() as { cartId?: string };
+      const result = NextResponse.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+      if (payload.cartId && credential.test(payload.cartId)) {
+        result.cookies.set(cookieName, payload.cartId, {
+          httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 60 * 60 * 24 * 30,
+        });
+      }
+      return result;
+    }
     const expired = resource === "cart" && upstream.status === 410;
     const result = expired && method === "GET"
       ? NextResponse.json(emptyCart)
@@ -55,8 +68,6 @@ async function forward(request: NextRequest, context: RouteContext<"/api/storefr
         headers: { "content-type": "application/json", "cache-control": "no-store" },
       });
     if ((newCookie && upstream.ok && cartId) || expired) {
-      const secure = request.nextUrl.protocol === "https:" ||
-        !/^(?:localhost|127\.0\.0\.1|[a-z0-9-]+\.localhost)(?::\d+)?$/i.test(host ?? "");
       result.cookies.set(cookieName, expired ? randomUUID() : cartId!, {
         httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 60 * 60 * 24 * 30,
       });

@@ -18,6 +18,7 @@ export type Product = {
 };
 
 export type Storefront = {
+  recoveryEmail?: boolean;
   contacts?: ContactEntry[];
   name: string;
   wordmark: { text: string; accent: string };

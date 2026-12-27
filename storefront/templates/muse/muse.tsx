@@ -13,6 +13,31 @@ function Arrow() {
   return <i className="arrow" aria-hidden="true" />;
 }
 
+function CartReminders() {
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  return <form onSubmit={async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    const data = new FormData(event.currentTarget);
+    try {
+      const response = await fetch("/api/storefront/cart-contact", {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: data.get("email"), consent: data.get("consent") === "on" }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error);
+      setStatus("Cart reminder preference saved.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not save reminder preference.");
+    } finally { setBusy(false); }
+  }}>
+    <label>Email for cart reminders<input name="email" type="email" required maxLength={254} /></label>
+    <label><input name="consent" type="checkbox" required style={{ width: "auto" }} /> Email me if I leave items in this cart.</label>
+    <button type="submit" disabled={busy}>Save preference</button>
+    {status && <p role="status">{status}</p>}
+  </form>;
+}
+
 function ProductPhoto({ product }: { product: Product }) {
   const style = {
     "--product-image": `url(${JSON.stringify(product.image.src)})`,
@@ -211,6 +236,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
             })}
             <b>Subtotal　{currency.format(cart.subtotal)}</b>
             <p>Preview only · Checkout is offline.</p>
+            {store.recoveryEmail && cart.items.length > 0 && <CartReminders />}
           </>
         );
       case "Delivery":
