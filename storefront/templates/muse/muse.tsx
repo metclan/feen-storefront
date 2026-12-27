@@ -1,0 +1,384 @@
+"use client";
+
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { Product, Storefront } from "../../types";
+import { useGuestCart } from "../../cart";
+import { useStoreAnalytics } from "../../analytics";
+import "./muse.css";
+
+type Panel = "Menu" | "Search" | "Your cart" | "My account" | "Delivery" | "Returns" | "Newsletter";
+type OrderMode = "standard" | "preorder";
+
+function Arrow() {
+  return <i className="arrow" aria-hidden="true" />;
+}
+
+function ProductPhoto({ product }: { product: Product }) {
+  const style = {
+    "--product-image": `url(${JSON.stringify(product.image.src)})`,
+    "--product-position": product.image.position,
+    "--product-size": product.image.size,
+  } as CSSProperties;
+
+  return <div className="photo" role="img" aria-label={product.name} style={style} />;
+}
+
+export default function Muse({ store, slug }: { store: Storefront; slug: string }) {
+  const [collection, setCollection] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState<Product>();
+  const [panel, setPanel] = useState<Panel>();
+  const [query, setQuery] = useState("");
+  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const { analytics, consent, updateConsent } = useStoreAnalytics();
+  const { cart, change, error: cartError, busy: cartBusy } = useGuestCart(slug, store.products, analytics.cartSession);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const categories = ["Shop all", ...store.categories, "Offers"];
+  const currency = new Intl.NumberFormat(store.locale, {
+    style: "currency",
+    currency: store.currency,
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+  });
+  const cartCount = cart.items.reduce((total, line) => total + line.quantity, 0);
+  const listedProducts = store.products.filter((product) => {
+    switch (collection) {
+      case "":
+      case "Shop all":
+        return true;
+      case "Offers":
+        return Boolean(product.originalPrice);
+      case "Wishlist":
+        return wishlist.includes(product.id);
+      default:
+        return product.category === collection;
+    }
+  });
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (panel && !dialog.open) dialog.showModal();
+    if (!panel && dialog.open) dialog.close();
+    if (panel === "Search") searchRef.current?.focus();
+  }, [panel]);
+
+  function showCollection(nextCollection = "") {
+    analytics.track({ type: "PAGE_VIEW" });
+    if (store.categories.includes(nextCollection)) analytics.track({ type: "CATEGORY_VIEW", category: nextCollection });
+    setCollection(nextCollection);
+    setSelectedProduct(undefined);
+    setPanel(undefined);
+    window.scrollTo(0, 0);
+  }
+
+  function showProduct(product: Product) {
+    if (panel === "Search" && submittedSearch) analytics.track({ type: "SEARCH_RESULT_CLICK", productId: product.id, query: submittedSearch.slice(0, 100) });
+    analytics.track({ type: "PRODUCT_VIEW", productId: product.id });
+    setSelectedProduct(product);
+    setPanel(undefined);
+    window.scrollTo(0, 0);
+  }
+
+  function showSearch() {
+    setQuery("");
+    setSubmittedSearch("");
+    setPanel("Search");
+  }
+
+  function toggleWishlist(product: Product) {
+    analytics.track({ type: wishlist.includes(product.id) ? "REMOVE_FROM_WISHLIST" : "ADD_TO_WISHLIST", productId: product.id });
+    setWishlist((previous) =>
+      previous.includes(product.id)
+        ? previous.filter((id) => id !== product.id)
+        : [...previous, product.id],
+    );
+  }
+
+  function changeQuantity(product: Product, mode: OrderMode, delta: number) {
+    void change(product, mode === "preorder" ? "PRE_ORDER" : "STANDARD", delta);
+    setPanel("Your cart");
+  }
+
+  function categoryButtons(items: string[]) {
+    return items.map((category) => (
+      <button className="item" key={category} onClick={() => showCollection(category)}>
+        {category}
+      </button>
+    ));
+  }
+
+  function price(product: Product) {
+    return (
+      <div className="price">
+        {product.originalPrice && <del>{currency.format(product.originalPrice)}</del>}
+        <b>{currency.format(product.price)}</b>{" "}
+        {product.originalPrice && (
+          <mark>{Math.round(100 - 100 * product.price / product.originalPrice)}% OFF</mark>
+        )}
+      </div>
+    );
+  }
+
+  function purchaseButtons(product: Product) {
+    return (
+      <>
+        <button disabled={cartBusy} className="buy" onClick={() => changeQuantity(product, "standard", 1)}>+ Add to cart</button>
+        <button disabled={cartBusy} className="buy pre" onClick={() => changeQuantity(product, "preorder", 1)}>Pre-order</button>
+      </>
+    );
+  }
+
+  function wishlistButton(product: Product, detailed = false) {
+    const saved = wishlist.includes(product.id);
+    return (
+      <button
+        className={detailed ? "buy outline" : "heart"}
+        aria-label={`Toggle wishlist for ${product.name}`}
+        aria-pressed={saved}
+        onClick={() => toggleWishlist(product)}
+      >
+        {saved ? "♥" : "♡"}{detailed && " Wishlist"}
+      </button>
+    );
+  }
+
+  function panelContent() {
+    switch (panel) {
+      case "Menu":
+        return (
+          <>
+            {categoryButtons([...categories, "Wishlist"])}
+            <button className="item" onClick={() => setPanel("My account")}>Account</button>
+          </>
+        );
+      case "Search": {
+        const search = query.trim().toLowerCase();
+        const matches = store.products.filter(({ name, category, brand }) =>
+          `${name} ${category} ${brand}`.toLowerCase().includes(search),
+        );
+        return (
+          <>
+            <form className="search-form" onSubmit={(event) => {
+              event.preventDefault();
+              if (!search) return;
+              setSubmittedSearch(search);
+              analytics.track({ type: "SEARCH", query: search.slice(0, 100), resultCount: matches.length });
+            }}>
+              <input
+              ref={searchRef}
+              type="search"
+              aria-label="Search products, brands or categories"
+              placeholder="Search products, brands or categories"
+              value={query}
+              onChange={(event) => { setQuery(event.currentTarget.value); setSubmittedSearch(""); }}
+              />
+              <button type="submit">Search</button>
+            </form>
+            {matches.length ? matches.map((product) => (
+              <button key={product.id} className="item" onClick={() => showProduct(product)}>
+                {product.name} · {currency.format(product.price)}
+              </button>
+            )) : <p>No products found.</p>}
+          </>
+        );
+      }
+      case "Your cart":
+        if (!cart.items.length && !cartError) return cartBusy ? "Updating cart…" : "Your cart is empty.";
+        return (
+          <>
+            {cartBusy && <p role="status">Updating cart…</p>}
+            {cartError && <p role="alert">{cartError}</p>}
+            {cart.items.map(({ productId, purchaseType, quantity, name, price }) => {
+              const product = store.products.find(({ id }) => id === productId);
+              if (!product) return null;
+              const mode = purchaseType === "PRE_ORDER" ? "preorder" : "standard";
+              return (
+              <div key={`${product.id}:${mode}`}>
+                <b>{name}</b>
+                <p>{mode === "preorder" ? `Pre-order · ${store.preorder.dispatchDateLabel}` : "Standard"}</p>
+                <div className="row">
+                  <div>
+                    <button disabled={cartBusy} aria-label={`Remove one ${product.name}`} onClick={() => changeQuantity(product, mode, -1)}>−</button>
+                    {quantity}
+                    <button disabled={cartBusy} aria-label={`Add one ${product.name}`} onClick={() => changeQuantity(product, mode, 1)}>+</button>
+                  </div>
+                  {currency.format(price * quantity)}
+                </div>
+              </div>
+              );
+            })}
+            <b>Subtotal　{currency.format(cart.subtotal)}</b>
+            <p>Preview only · Checkout is offline.</p>
+          </>
+        );
+      case "Delivery":
+        return store.policies.delivery;
+      case "Returns":
+        return store.policies.returns;
+      case "Newsletter":
+        return "Preview only. No address was saved or subscribed.";
+      case "My account":
+        return (
+          <>
+            Guest preview · Sign-in and order history are offline.
+            {categoryButtons(["Wishlist"])}
+            <button className="item" onClick={() => { analytics.track({ type: "VIEW_CART" }); setPanel("Your cart"); }}>View cart</button>
+          </>
+        );
+    }
+  }
+
+  return (
+    <div className="muse">
+      <button className="notice" onClick={() => setPanel("Delivery")}>{store.preorder.notice}　<Arrow /></button>
+      <header>
+        <button onClick={() => setPanel("Menu")}>Menu <Arrow /></button>
+        <button className="logo" aria-label={`${store.name} home`} onClick={() => showCollection()}>
+          {store.wordmark.text}<span>{store.wordmark.accent}</span>
+        </button>
+        <div className="actions">
+          <button onClick={showSearch}>Search</button>
+          <button className="desktop" onClick={() => showCollection("Wishlist")}>Wishlist {wishlist.length || ""}</button>
+          <button aria-label={`Open cart, ${cartCount} items`} onClick={() => { analytics.track({ type: "VIEW_CART" }); setPanel("Your cart"); }}>
+            <svg aria-hidden="true" width="22" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M1 3h3l3 13h13l2-9H5" />
+              <circle cx="9" cy="21" r="1" />
+              <circle cx="19" cy="21" r="1" />
+            </svg>{" "}
+            <span className="count">{cartCount}</span>
+          </button>
+        </div>
+      </header>
+      <nav aria-label="Product categories">{categoryButtons(categories)}</nav>
+      <main>
+        {selectedProduct ? (
+          <section>
+            <button onClick={() => showCollection(collection)}>← {collection || "Home"}</button>
+            {"　/　"}
+            <button onClick={() => showCollection(selectedProduct.category)}>{selectedProduct.category}</button>
+            <div className="detail">
+              <ProductPhoto product={selectedProduct} />
+              <div>
+                <small>{selectedProduct.brand} · {selectedProduct.category}</small>
+                <h2>{selectedProduct.name}</h2>
+                {price(selectedProduct)}
+                <p className="stock">●　In stock</p>
+                {store.preorder.notice}.
+                {purchaseButtons(selectedProduct)}
+                {wishlistButton(selectedProduct, true)}
+                <small>About this product</small>
+                <p>{selectedProduct.description}</p>
+                <details>
+                  <summary>Product details</summary>
+                  Size · {selectedProduct.size}<br />
+                  Brand · {selectedProduct.brand}<br />
+                  Category · {selectedProduct.category}
+                </details>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <>
+            {!collection && (
+              <div className="hero" style={{ "--hero-image": `url(${JSON.stringify(store.hero.image)})` } as CSSProperties}>
+                <div>
+                  <h1>{store.hero.title}{store.hero.emphasis && <><br /><i>{store.hero.emphasis}</i></>}</h1>
+                  {store.hero.caption && <p className="hero-caption">{store.hero.caption}</p>}
+                  <button className="link" onClick={() => showCollection(store.hero.category)}>
+                    Shop {store.hero.category.toLowerCase()} <b><Arrow /></b>
+                  </button>
+                </div>
+              </div>
+            )}
+            <section>
+              <div className="row">
+                <h2>{collection || store.featuredHeading}</h2>
+                <button onClick={() => setPanel("Menu")}>Categories <Arrow /></button>
+              </div>
+              <div className="grid">
+                {listedProducts.length ? listedProducts.map((product) => (
+                  <article key={product.id}>
+                    <button aria-label={`View ${product.name}`} onClick={() => showProduct(product)}>
+                      <ProductPhoto product={product} />
+                    </button>
+                    {wishlistButton(product)}
+                    <small>{product.brand}</small>
+                    <button className="name" onClick={() => showProduct(product)}>{product.name}</button>
+                    {price(product)}
+                    {purchaseButtons(product)}
+                  </article>
+                )) : (collection === "Wishlist" ? "Tap a heart to save a product." : "No products found.")}
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+      <aside>
+        <div>
+          <h2>The beauty letter.</h2>
+          <p>Get first look at new arrivals, restocks and offers.</p>
+        </div>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          event.currentTarget.reset();
+          setPanel("Newsletter");
+        }}>
+          <input required type="email" placeholder="Your email address" aria-label="Email address" />
+          <button className="link">Subscribe <Arrow /></button>
+        </form>
+      </aside>
+      <footer>
+        <div>
+          <h3>Shop</h3>
+          <button onClick={() => showCollection("Shop all")}>All products</button>
+          <button onClick={() => showCollection("Offers")}>Offers</button>
+          <button onClick={() => showCollection("Wishlist")}>Wishlist</button>
+        </div>
+        <div>
+          <h3>Help</h3>
+          <button onClick={() => setPanel("Delivery")}>Delivery</button>
+          <button onClick={() => setPanel("Returns")}>Returns &amp; refunds</button>
+          <button onClick={() => setPanel("My account")}>My orders</button>
+        </div>
+        {!!store.contacts?.length && <div className="store-contact">
+          <h3>Contact</h3>
+          <ul>
+            {store.contacts.map(({ id, kind, label, value }) => {
+              const href = kind === "social" || kind === "link" ? value
+                : kind === "phone" ? `tel:${value.replace(/[^+\d]/g, "")}`
+                : kind === "email" ? `mailto:${value}` : undefined;
+              return <li key={id}>
+                {href ? <a href={href}>
+                  {label}{kind === "phone" || kind === "email" ? `: ${value}` : ""}
+                </a> : <><strong>{label}</strong><span>{value}</span></>}
+              </li>;
+            })}
+          </ul>
+        </div>}
+        <div>
+          <h3>{store.name}</h3>
+          Powered by <b>feen</b>
+          <button aria-pressed={consent} onClick={() => updateConsent(!consent)}>{consent ? "Turn off optional analytics" : "Allow optional analytics"}</button>
+        </div>
+      </footer>
+      <nav className="mobile-nav" aria-label="Store shortcuts">
+        <button onClick={() => showCollection("Shop all")}>Shop</button>
+        <button onClick={showSearch}>Search</button>
+        <button onClick={() => showCollection("Wishlist")}>Wishlist {wishlist.length || ""}</button>
+        <button onClick={() => setPanel("My account")}>Account</button>
+      </nav>
+      <dialog ref={dialogRef} aria-labelledby="muse-panel-title" onCancel={(event) => {
+        event.preventDefault();
+        setPanel(undefined);
+      }}>
+        <div className="row">
+          <h2 id="muse-panel-title">{panel}</h2>
+          <button aria-label="Close" onClick={() => setPanel(undefined)}>✕</button>
+        </div>
+        {panelContent()}
+      </dialog>
+    </div>
+  );
+}

@@ -1,0 +1,32 @@
+export type ContactEntry = {
+  id: string;
+  kind: "social" | "address" | "phone" | "email" | "link" | "text";
+  label: string;
+  value: string;
+};
+
+export type Product = {
+  id: string;
+  name: string;
+  category: string;
+  brand: string;
+  price: number;
+  originalPrice?: number;
+  size: string;
+  description: string;
+  image: { src: string; position?: string; size?: string };
+};
+
+export type Storefront = {
+  contacts?: ContactEntry[];
+  name: string;
+  wordmark: { text: string; accent: string };
+  currency: string;
+  locale: string;
+  categories: string[];
+  hero: { title: string; emphasis: string; caption: string; image: string; category: string };
+  featuredHeading: string;
+  preorder: { notice: string; dispatchDateLabel: string };
+  policies: { delivery: string; returns: string };
+  products: Product[];
+};
