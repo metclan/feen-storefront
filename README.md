@@ -10,3 +10,4 @@ Use the launcher in the sibling `feen-web` workspace to start the manager, API a
 - `FEEN_ROOT_DOMAIN` defaults to `getfeen.com`. Other hostnames are resolved through the API's verified custom domain table.
 
 The API must be running and seeded for the storefront to render. Optional visitor tracking is controlled from the storefront footer. Cart data is persisted by the API and scoped to the current store.
+# feen-storefront
