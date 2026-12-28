@@ -21,6 +21,8 @@ export type Product = {
 
 export type Storefront = {
   recoveryEmail?: boolean;
+  catalogMode?: "external";
+  catalogUnavailable?: boolean;
   branding?: { logo?: string; primary?: string; accent?: string; cta?: string; description?: string };
   contacts?: ContactEntry[];
   name: string;

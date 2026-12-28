@@ -50,7 +50,8 @@ function ProductPhoto({ product }: { product: Product }) {
 
 export default function Muse({ store, slug }: { store: Storefront; slug: string }) {
   const [collection, setCollection] = useState("");
-  const [selectedProduct, setSelectedProduct] = useState<Product>();
+  const [selectedId, setSelectedProduct] = useState<string>();
+  const selectedProduct = store.products.find(({ id }) => id === selectedId);
   const [panel, setPanel] = useState<Panel>();
   const [query, setQuery] = useState("");
   const [wishlist, setWishlist] = useState<string[]>([]);
@@ -101,7 +102,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   function showProduct(product: Product) {
     if (panel === "Search" && submittedSearch) analytics.track({ type: "SEARCH_RESULT_CLICK", productId: product.id, query: submittedSearch.slice(0, 100) });
     analytics.track({ type: "PRODUCT_VIEW", productId: product.id });
-    setSelectedProduct(product);
+    setSelectedProduct(product.id);
     setPanel(undefined);
     window.scrollTo(0, 0);
   }
@@ -121,7 +122,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
     );
   }
 
-  function changeQuantity(product: Product, mode: OrderMode, delta: number) {
+  function changeQuantity(product: Pick<Product, "id" | "name" | "price" | "image">, mode: OrderMode, delta: number) {
     void change(product, mode === "preorder" ? "PRE_ORDER" : "STANDARD", delta);
     setPanel("Your cart");
   }
@@ -149,7 +150,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   function purchaseButtons(product: Product) {
     return (
       <>
-        <button disabled={cartBusy || (product.trackInventory && product.stock === 0)} className="buy" onClick={() => changeQuantity(product, "standard", 1)}>+ Add to cart</button>
+        <button disabled={cartBusy || (product.trackInventory && product.stock === 0)} className="buy" onClick={() => changeQuantity(product, "standard", 1)}>{product.trackInventory && product.stock === 0 ? "Sold out" : "+ Add to cart"}</button>
         {store.preorder.notice && <button disabled={cartBusy || (product.trackInventory && product.stock === 0)} className="buy pre" onClick={() => changeQuantity(product, "preorder", 1)}>Pre-order</button>}
       </>
     );
@@ -215,21 +216,23 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
           <>
             {cartBusy && <p role="status">Updating cart…</p>}
             {cartError && <p role="alert">{cartError}</p>}
-            {cart.items.map(({ productId, purchaseType, quantity, name, price }) => {
-              const product = store.products.find(({ id }) => id === productId);
-              if (!product) return null;
+            {cart.items.map(({ productId, purchaseType, quantity, name, price, image, availability }) => {
+              const product = store.products.find(({ id }) => id === productId) ?? { id: productId, name, price, image };
+              const blocked = !!availability && availability !== "AVAILABLE";
               const mode = purchaseType === "PRE_ORDER" ? "preorder" : "standard";
               return (
               <div key={`${product.id}:${mode}`}>
                 <b>{name}</b>
-                <p>{mode === "preorder" ? `Pre-order · ${store.preorder.dispatchDateLabel}` : "Standard"}</p>
+                <p>{availability === "UNKNOWN" ? "Stock unavailable" : availability === "REMOVED" ? "Product no longer available" :
+                  availability === "OUT_OF_STOCK" ? "Requested quantity is no longer available" :
+                    mode === "preorder" ? `Pre-order · ${store.preorder.dispatchDateLabel}` : "Standard"}</p>
                 <div className="row">
                   <div>
                     <button disabled={cartBusy} aria-label={`Remove one ${product.name}`} onClick={() => changeQuantity(product, mode, -1)}>−</button>
                     {quantity}
-                    <button disabled={cartBusy} aria-label={`Add one ${product.name}`} onClick={() => changeQuantity(product, mode, 1)}>+</button>
+                    <button disabled={cartBusy || blocked} aria-label={`Add one ${product.name}`} onClick={() => changeQuantity(product, mode, 1)}>+</button>
                   </div>
-                  {currency.format(price * quantity)}
+                  {!blocked && currency.format(price * quantity)}
                 </div>
               </div>
               );
@@ -283,6 +286,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
       </header>
       <nav aria-label="Product categories">{categoryButtons(categories)}</nav>
       <main>
+        {store.catalogUnavailable && <p className="stock" role="status">Live stock is temporarily unavailable. Please try again shortly.</p>}
         {selectedProduct ? (
           <section>
             <button onClick={() => showCollection(collection)}>← {collection || "Home"}</button>

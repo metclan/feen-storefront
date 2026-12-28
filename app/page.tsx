@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { CatalogRefresh } from "@/storefront/catalog-refresh";
 import { StoreAnalytics } from "@/storefront/analytics";
 import { canonicalStoreUrl, loadStore } from "@/storefront/server";
 import { templates, type TemplateId } from "@/storefront/templates";
@@ -27,6 +28,7 @@ export default async function Home() {
 
   return (
     <StoreAnalytics key={entry.slug} slug={entry.slug}>
+      {entry.store.catalogMode === "external" && <CatalogRefresh />}
       <Template store={entry.store} slug={entry.slug} />
     </StoreAnalytics>
   );

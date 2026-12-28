@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Product } from "./types";
 
 type PurchaseType = "STANDARD" | "PRE_ORDER";
-type CartItem = { productId: string; purchaseType: PurchaseType; quantity: number; name: string; price: number; image: Product["image"] };
+type CartItem = { availability?: "AVAILABLE" | "OUT_OF_STOCK" | "UNKNOWN" | "REMOVED"; productId: string; purchaseType: PurchaseType; quantity: number; name: string; price: number; image: Product["image"] };
 type Cart = { version: number; items: CartItem[]; subtotal: number };
 const emptyCart: Cart = { version: 0, items: [], subtotal: 0 };
 
@@ -46,7 +46,7 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
       if (working.current) return;
       try {
         const value = await restore();
-        if (active && !working.current) commit(value);
+        if (active && !working.current) { commit(value); setError(""); }
       } catch {
         if (active && !working.current) setError("Cart could not be refreshed.");
       }
@@ -84,7 +84,7 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, products]);
 
-  async function change(product: Product, purchaseType: PurchaseType, delta: number) {
+  async function change(product: Pick<Product, "id" | "name" | "price" | "image">, purchaseType: PurchaseType, delta: number) {
     if (working.current) return;
     working.current = true;
     setBusy(true);
@@ -125,7 +125,7 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
       }
       throw new Error("Cart changed. Please try again.");
     } catch (issue) {
-      commit(baseline);
+      try { commit(await restore()); } catch { commit(baseline); }
       setError(issue instanceof Error ? issue.message : "Cart could not be updated.");
     } finally {
       working.current = false;
