@@ -3,7 +3,12 @@ import { headers } from "next/headers";
 import type { Storefront } from "./types";
 
 export const apiBase = process.env.FEEN_API_URL ?? "http://127.0.0.1:4100";
-const reserved = new Set(["app", "api", "www"]);
+const reserved = new Set([
+  "www", "app", "api", "admin", "dashboard", "auth", "login", "register", "domains", "origin", "fallback",
+  "worker-fallback", "support", "help", "mail", "smtp", "webmail", "ftp", "billing", "payments", "checkout",
+  "assets", "static", "cdn", "status", "docs", "developer", "developers", "staging", "test", "demo", "security", "getfeen", "feen",
+  ...(process.env.FEEN_RESERVED_SLUGS ?? "").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean),
+]);
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export async function resolveStore(hostHeader: string | null) {
@@ -38,5 +43,10 @@ export const loadStore = cache(async () => {
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Store unavailable.");
-  return { slug, store: await response.json() as Storefront & { template: string } };
+  return { slug, store: await response.json() as Storefront & { template: string; primaryDomain?: string | null } };
 });
+
+export function canonicalStoreUrl(slug: string, primary?: string | null) {
+  const root = process.env.FEEN_ROOT_DOMAIN ?? "getfeen.com";
+  return `https://${primary ?? `${slug}.${root}`}`;
+}

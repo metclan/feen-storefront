@@ -1,12 +1,15 @@
 import { notFound } from "next/navigation";
 import { StoreAnalytics } from "@/storefront/analytics";
-import { loadStore } from "@/storefront/server";
+import { canonicalStoreUrl, loadStore } from "@/storefront/server";
 import { templates, type TemplateId } from "@/storefront/templates";
 
 export async function generateMetadata() {
   try {
     const entry = await loadStore();
-    return { title: entry?.store.name ?? "Feen storefront" };
+    return {
+      title: entry?.store.name ?? "Feen storefront",
+      alternates: entry ? { canonical: canonicalStoreUrl(entry.slug, entry.store.primaryDomain) } : undefined,
+    };
   } catch {
     return { title: "Feen storefront" };
   }
