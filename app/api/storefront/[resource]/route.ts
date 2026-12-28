@@ -10,6 +10,7 @@ async function forward(request: NextRequest, context: RouteContext<"/api/storefr
   const method = request.method;
   if (!(((resource === "events" || resource === "recover") && method === "POST") ||
       (resource === "cart-contact" && method === "PUT") ||
+      (resource === "catalog" && method === "GET") ||
       (resource === "cart" && (method === "GET" || method === "PUT")))) {
     return NextResponse.json({ error: "Unknown storefront endpoint." }, { status: 404 });
   }
@@ -39,7 +40,8 @@ async function forward(request: NextRequest, context: RouteContext<"/api/storefr
     if (body && new TextEncoder().encode(body).byteLength > 24576) {
       return NextResponse.json({ error: "Request is too large." }, { status: 413 });
     }
-    const upstream = await fetch(`${apiBase}/v1/storefronts/${slug}/${resource}`, {
+    const search = resource === "catalog" ? request.nextUrl.search : "";
+    const upstream = await fetch(`${apiBase}/v1/storefronts/${slug}/${resource}${search}`, {
       method, body, cache: "no-store", signal: AbortSignal.timeout(6000),
       headers: {
         "content-type": "application/json",

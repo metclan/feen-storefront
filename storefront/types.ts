@@ -23,6 +23,7 @@ export type Storefront = {
   recoveryEmail?: boolean;
   catalogMode?: "external";
   catalogUnavailable?: boolean;
+  catalogPage?: { page: number; totalPages: number; total: number; canFilter: boolean; canBuy: boolean; category: string; restricted: boolean };
   branding?: { logo?: string; primary?: string; accent?: string; cta?: string; description?: string };
   contacts?: ContactEntry[];
   name: string;

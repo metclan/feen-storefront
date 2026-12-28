@@ -1,5 +1,6 @@
 "use client";
 
+import { useCatalogPage } from "../../catalog-page";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Product, Storefront } from "../../types";
 import { useGuestCart } from "../../cart";
@@ -50,17 +51,29 @@ function ProductPhoto({ product }: { product: Product }) {
 
 export default function Muse({ store, slug }: { store: Storefront; slug: string }) {
   const [collection, setCollection] = useState("");
-  const [selectedId, setSelectedProduct] = useState<string>();
-  const selectedProduct = store.products.find(({ id }) => id === selectedId);
+  const [selected, setSelectedProduct] = useState<Product>();
+  const [productPage, setProductPage] = useState(1);
+  const [searchPage, setSearchPage] = useState(1);
   const [panel, setPanel] = useState<Panel>();
   const [query, setQuery] = useState("");
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [submittedSearch, setSubmittedSearch] = useState("");
   const { analytics, consent, updateConsent } = useStoreAnalytics();
+  const paginated = Boolean(store.catalogPage);
+  const categoryFilter = store.catalogPage?.canFilter && store.categories.includes(collection) ? collection : "";
+  const browsing = useCatalogPage(paginated && (productPage !== 1 || Boolean(categoryFilter)), productPage, categoryFilter);
+  const searching = useCatalogPage(paginated && (panel === "Search" || Boolean(selected)) && Boolean(submittedSearch), searchPage, categoryFilter, submittedSearch);
+  const pageProducts = browsing?.data?.products ?? (productPage === 1 && !categoryFilter ? store.products : []);
+  const pageInfo = browsing?.data?.catalogPage ?? store.catalogPage;
+  const selectedProduct = searching?.data?.products.find(({ id }) => id === selected?.id) ??
+    pageProducts.find(({ id }) => id === selected?.id) ?? selected;
+
   const { cart, change, error: cartError, busy: cartBusy } = useGuestCart(slug, store.products, analytics.cartSession);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const categories = ["Shop all", ...store.categories, "Offers"];
+  const categories = paginated
+    ? [...(store.catalogPage?.restricted ? [] : ["Shop all"]), ...(store.catalogPage?.canFilter ? store.categories : [])]
+    : ["Shop all", ...store.categories, "Offers"];
   const currency = new Intl.NumberFormat(store.locale, {
     style: "currency",
     currency: store.currency,
@@ -68,7 +81,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
     minimumFractionDigits: 0,
   });
   const cartCount = cart.items.reduce((total, line) => total + line.quantity, 0);
-  const listedProducts = store.products.filter((product) => {
+  const listedProducts = pageProducts.filter((product) => {
     switch (collection) {
       case "":
       case "Shop all":
@@ -90,10 +103,19 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
     if (panel === "Search") searchRef.current?.focus();
   }, [panel]);
 
+  const recordedSearch = useRef("");
+  useEffect(() => {
+    if (!paginated || !submittedSearch || !searching?.data || recordedSearch.current === submittedSearch) return;
+    recordedSearch.current = submittedSearch;
+    analytics.track({ type: "SEARCH", query: submittedSearch,
+      resultCount: Math.min(100000, searching.data.catalogPage?.total ?? searching.data.products.length) });
+  }, [analytics, paginated, searching, submittedSearch]);
+
   function showCollection(nextCollection = "") {
     analytics.track({ type: "PAGE_VIEW" });
     if (store.categories.includes(nextCollection)) analytics.track({ type: "CATEGORY_VIEW", category: nextCollection });
     setCollection(nextCollection);
+    setProductPage(1);
     setSelectedProduct(undefined);
     setPanel(undefined);
     window.scrollTo(0, 0);
@@ -102,7 +124,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   function showProduct(product: Product) {
     if (panel === "Search" && submittedSearch) analytics.track({ type: "SEARCH_RESULT_CLICK", productId: product.id, query: submittedSearch.slice(0, 100) });
     analytics.track({ type: "PRODUCT_VIEW", productId: product.id });
-    setSelectedProduct(product.id);
+    setSelectedProduct(product);
     setPanel(undefined);
     window.scrollTo(0, 0);
   }
@@ -110,6 +132,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   function showSearch() {
     setQuery("");
     setSubmittedSearch("");
+    setSearchPage(1);
     setPanel("Search");
   }
 
@@ -150,8 +173,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   function purchaseButtons(product: Product) {
     return (
       <>
-        <button disabled={cartBusy || (product.trackInventory && product.stock === 0)} className="buy" onClick={() => changeQuantity(product, "standard", 1)}>{product.trackInventory && product.stock === 0 ? "Sold out" : "+ Add to cart"}</button>
-        {store.preorder.notice && <button disabled={cartBusy || (product.trackInventory && product.stock === 0)} className="buy pre" onClick={() => changeQuantity(product, "preorder", 1)}>Pre-order</button>}
+        <button disabled={cartBusy || store.catalogPage?.canBuy === false || (product.trackInventory && product.stock === 0)} className="buy" onClick={() => changeQuantity(product, "standard", 1)}>{product.trackInventory && product.stock === 0 ? "Sold out" : store.catalogPage?.canBuy === false ? "Ordering unavailable" : "+ Add to cart"}</button>
+        {store.preorder.notice && <button disabled={cartBusy || store.catalogPage?.canBuy === false || (product.trackInventory && product.stock === 0)} className="buy pre" onClick={() => changeQuantity(product, "preorder", 1)}>Pre-order</button>}
       </>
     );
   }
@@ -181,16 +204,19 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
         );
       case "Search": {
         const search = query.trim().toLowerCase();
-        const matches = store.products.filter(({ name, category, brand }) =>
+        const localMatches = store.products.filter(({ name, category, brand }) =>
           `${name} ${category} ${brand}`.toLowerCase().includes(search),
         );
+        const matches = paginated ? searching?.data?.products ?? [] : localMatches;
         return (
           <>
             <form className="search-form" onSubmit={(event) => {
               event.preventDefault();
               if (!search) return;
-              setSubmittedSearch(search);
-              analytics.track({ type: "SEARCH", query: search.slice(0, 100), resultCount: matches.length });
+              recordedSearch.current = "";
+              setSubmittedSearch(search.slice(0, 100));
+              setSearchPage(1);
+              if (!paginated) analytics.track({ type: "SEARCH", query: search.slice(0, 100), resultCount: matches.length });
             }}>
               <input
               ref={searchRef}
@@ -202,11 +228,17 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
               />
               <button type="submit">Search</button>
             </form>
+            {searching?.error && <p role="alert">{searching.error}</p>}
+            {paginated && submittedSearch && !searching && <p role="status">Searching catalog…</p>}
             {matches.length ? matches.map((product) => (
               <button key={product.id} className="item" onClick={() => showProduct(product)}>
                 {product.name} · {currency.format(product.price)}
               </button>
-            )) : <p>No products found.</p>}
+            )) : !paginated || searching?.data ? <p>No products found.</p> : null}
+            {searching?.data?.catalogPage && <div className="row">
+              <button disabled={searchPage <= 1} onClick={() => setSearchPage((page) => page - 1)}>Previous results</button>
+              <button disabled={searchPage >= searching.data!.catalogPage!.totalPages} onClick={() => setSearchPage((page) => page + 1)}>Next results</button>
+            </div>}
           </>
         );
       }
@@ -332,6 +364,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                 <button onClick={() => setPanel("Menu")}>Categories <Arrow /></button>
               </div>
               <div className="grid">
+                {browsing?.error && <p role="alert">{browsing.error}</p>}
+                {paginated && (productPage > 1 || categoryFilter) && !browsing && <p role="status">Loading products…</p>}
                 {listedProducts.length ? listedProducts.map((product) => (
                   <article key={product.id}>
                     <button aria-label={`View ${product.name}`} onClick={() => showProduct(product)}>
@@ -343,8 +377,13 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                     {price(product)}
                     {purchaseButtons(product)}
                   </article>
-                )) : (collection === "Wishlist" ? "Tap a heart to save a product." : "No products found.")}
+                )) : (collection === "Wishlist" ? "Tap a heart to save a product." : !paginated || browsing?.data ? "No products found." : null)}
               </div>
+              {pageInfo && collection !== "Wishlist" && <div className="row">
+                <button disabled={productPage <= 1} onClick={() => setProductPage((page) => page - 1)}>Previous page</button>
+                <span>Page {productPage} of {Math.max(1, pageInfo.totalPages)}</span>
+                <button disabled={productPage >= pageInfo.totalPages} onClick={() => setProductPage((page) => page + 1)}>Next page</button>
+              </div>}
             </section>
           </>
         )}
