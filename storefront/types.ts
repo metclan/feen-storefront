@@ -21,6 +21,7 @@ export type Product = {
 
 export type Storefront = {
   recoveryEmail?: boolean;
+  paymentMode?: "test" | "live" | null;
   catalogMode?: "external";
   catalogUnavailable?: boolean;
   catalogPage?: { page: number; totalPages: number; total: number; canFilter: boolean; canBuy: boolean; category: string; restricted: boolean };

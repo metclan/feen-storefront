@@ -489,3 +489,5 @@
 
 .muse .store-logo { display: block; width: auto; max-width: min(32vw, 160px); height: auto; max-height: 50px; }
 .muse .logo span, .muse .link b { background-color: var(--store-accent, #171717); color: #fff; }
+
+.muse-checkout-link { display: inline-block; padding: 10px 14px; border: 1px solid currentColor; border-radius: 6px; }

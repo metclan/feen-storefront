@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCatalogPage } from "../../catalog-page";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Product, Storefront } from "../../types";
@@ -270,7 +271,10 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
               );
             })}
             <b>Subtotal　{currency.format(cart.subtotal)}</b>
-            <p>Preview only · Checkout is offline.</p>
+            {store.paymentMode && cart.items.length && !cartBusy && !cartError && cart.items.every((item) =>
+              item.purchaseType === "STANDARD" && (!item.availability || item.availability === "AVAILABLE"))
+              ? <p><Link className="muse-checkout-link" href="/checkout">Continue to checkout</Link></p>
+              : <p>{store.paymentMode ? "Review unavailable or pre-order items before checkout." : "Online checkout is unavailable."}</p>}
             {store.recoveryEmail && cart.items.length > 0 && <CartReminders />}
           </>
         );
