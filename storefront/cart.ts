@@ -84,7 +84,7 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, products]);
 
-  async function change(product: Pick<Product, "id" | "name" | "price" | "image">, purchaseType: PurchaseType, delta: number) {
+  async function change(product: Pick<Product, "id" | "name" | "price" | "image">, purchaseType: PurchaseType, delta: number | "remove") {
     if (working.current) return;
     working.current = true;
     setBusy(true);
@@ -96,12 +96,13 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
       if (!loaded.current) baseline = await restore();
       const session = cartSession();
       for (let attempt = 0; attempt < 3; attempt++) {
-        const quantity = Math.max(0, Math.min(20, (baseline.items.find(matches)?.quantity ?? 0) + delta));
-        const item = { productId: product.id, purchaseType, quantity, name: product.name, price: product.price, image: product.image };
+        const previous = baseline.items.find(matches);
+        const quantity = delta === "remove" ? 0 : Math.max(0, Math.min(20, (previous?.quantity ?? 0) + delta));
+        const item = { availability: previous?.availability, productId: product.id, purchaseType, quantity, name: product.name, price: product.price, image: product.image };
         const items = baseline.items.some(matches)
           ? baseline.items.map((previous) => matches(previous) ? item : previous).filter(({ quantity }) => quantity > 0)
           : quantity ? [...baseline.items, item] : baseline.items;
-        setCart({ version: baseline.version, items, subtotal: items.reduce((sum, item) => sum + item.price * item.quantity, 0) });
+        setCart({ version: baseline.version, items, subtotal: items.reduce((sum, item) => sum + (!item.availability || item.availability === "AVAILABLE" ? item.price * item.quantity : 0), 0) });
         let response: Response;
         try {
           response = await fetch("/api/storefront/cart", {

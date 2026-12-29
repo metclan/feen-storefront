@@ -71,6 +71,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
 
   const { cart, change, error: cartError, busy: cartBusy } = useGuestCart(slug, store.products, analytics.cartSession);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const cartRef = useRef<HTMLDialogElement>(null);
+  const cartCloseRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const categories = paginated
     ? [...(store.catalogPage?.restricted ? [] : ["Shop all"]), ...(store.catalogPage?.canFilter ? store.categories : [])]
@@ -98,9 +100,16 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (panel && !dialog.open) dialog.showModal();
-    if (!panel && dialog.open) dialog.close();
+    const drawer = cartRef.current;
+    if (!dialog || !drawer) return;
+    if (panel === "Your cart") {
+      if (dialog.open) dialog.close();
+      if (!drawer.open) drawer.showModal();
+    } else {
+      if (drawer.open) drawer.close();
+      if (panel && !dialog.open) dialog.showModal();
+      if (!panel && dialog.open) dialog.close();
+    }
     if (panel === "Search") searchRef.current?.focus();
   }, [panel]);
 
@@ -243,41 +252,6 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
           </>
         );
       }
-      case "Your cart":
-        if (!cart.items.length && !cartError) return cartBusy ? "Updating cart…" : "Your cart is empty.";
-        return (
-          <>
-            {cartBusy && <p role="status">Updating cart…</p>}
-            {cartError && <p role="alert">{cartError}</p>}
-            {cart.items.map(({ productId, purchaseType, quantity, name, price, image, availability }) => {
-              const product = store.products.find(({ id }) => id === productId) ?? { id: productId, name, price, image };
-              const blocked = !!availability && availability !== "AVAILABLE";
-              const mode = purchaseType === "PRE_ORDER" ? "preorder" : "standard";
-              return (
-              <div key={`${product.id}:${mode}`}>
-                <b>{name}</b>
-                <p>{availability === "UNKNOWN" ? "Stock unavailable" : availability === "REMOVED" ? "Product no longer available" :
-                  availability === "OUT_OF_STOCK" ? "Requested quantity is no longer available" :
-                    mode === "preorder" ? `Pre-order · ${store.preorder.dispatchDateLabel}` : "Standard"}</p>
-                <div className="row">
-                  <div>
-                    <button disabled={cartBusy} aria-label={`Remove one ${product.name}`} onClick={() => changeQuantity(product, mode, -1)}>−</button>
-                    {quantity}
-                    <button disabled={cartBusy || blocked} aria-label={`Add one ${product.name}`} onClick={() => changeQuantity(product, mode, 1)}>+</button>
-                  </div>
-                  {!blocked && currency.format(price * quantity)}
-                </div>
-              </div>
-              );
-            })}
-            <b>Subtotal　{currency.format(cart.subtotal)}</b>
-            {store.paymentMode && cart.items.length && !cartBusy && !cartError && cart.items.every((item) =>
-              item.purchaseType === "STANDARD" && (!item.availability || item.availability === "AVAILABLE"))
-              ? <p><Link className="muse-checkout-link" href="/checkout">Continue to checkout</Link></p>
-              : <p>{store.paymentMode ? "Review unavailable or pre-order items before checkout." : "Online checkout is unavailable."}</p>}
-            {store.recoveryEmail && cart.items.length > 0 && <CartReminders />}
-          </>
-        );
       case "Delivery":
         return store.policies.delivery;
       case "Returns":
@@ -447,6 +421,64 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
         <button onClick={() => showCollection("Wishlist")}>Wishlist {wishlist.length || ""}</button>
         <button onClick={() => setPanel("My account")}>Account</button>
       </nav>
+      <dialog ref={cartRef} className="cart-drawer" aria-labelledby="muse-cart-title"
+        onClick={(event) => { if (event.target === event.currentTarget) setPanel(undefined); }}
+        onCancel={(event) => { event.preventDefault(); setPanel(undefined); }}>
+        <div className="cart-drawer-layout">
+          <div className="cart-drawer-heading">
+            <h2 id="muse-cart-title">Your cart <span>{cartCount} {cartCount === 1 ? "item" : "items"}</span></h2>
+            <button ref={cartCloseRef} className="cart-close" aria-label="Close cart" onClick={() => setPanel(undefined)}>×</button>
+          </div>
+          <div className="cart-drawer-body">
+            <span className="cart-sr-only" role="status">{cartBusy ? "Updating cart" : `${cartCount} ${cartCount === 1 ? "item" : "items"} in your cart`}</span>
+            {cartError && <p className="cart-drawer-error" role="alert">{cartError}</p>}
+            {cart.items.length === 0 ? <div className="cart-empty">
+              <p>{cartBusy ? "Updating cart…" : "Your cart is empty."}</p>
+              <button className="cart-continue" onClick={() => setPanel(undefined)}>Continue shopping</button>
+            </div> : <ul className="cart-lines">
+              {cart.items.map(({ productId, purchaseType, quantity, name, price, image, availability }) => {
+                const product = { id: productId, name, price, image };
+                const blocked = !!availability && availability !== "AVAILABLE";
+                const increaseDisabled = blocked || quantity >= 20;
+                const status = availability === "UNKNOWN" ? "Stock unavailable" : availability === "REMOVED" ? "Product no longer available" :
+                  availability === "OUT_OF_STOCK" ? "Requested quantity is no longer available" :
+                    purchaseType === "PRE_ORDER" ? ["Pre-order", store.preorder.dispatchDateLabel].filter(Boolean).join(" · ") : "";
+                function update(delta: number | "remove") {
+                  if (cartBusy) return;
+                  if (delta === "remove" || (delta === -1 && quantity === 1)) cartCloseRef.current?.focus();
+                  void change(product, purchaseType, delta);
+                }
+
+                return <li className="cart-line" key={`${productId}:${purchaseType}`}>
+                  <div className="cart-thumb" aria-hidden="true" style={{ backgroundImage: `url(${JSON.stringify(image.src)})` }} />
+                  <div className="cart-line-details">
+                    <div className="cart-line-title"><h3>{name}</h3>{!blocked && <strong>{currency.format(price * quantity)}</strong>}</div>
+                    {status && <p className={blocked ? "cart-stock cart-drawer-error" : "cart-stock"}>{status}</p>}
+                    <div className="cart-line-actions">
+                      <div className="cart-quantity" role="group" aria-label={`Quantity for ${name}`}>
+                        <button aria-label={`Decrease quantity of ${name}`} aria-disabled={cartBusy} onClick={() => update(-1)}>−</button>
+                        <span aria-label={`Quantity ${quantity}`}>{quantity}</span>
+                        <button aria-label={`Increase quantity of ${name}`} aria-disabled={cartBusy || increaseDisabled}
+                          onClick={() => { if (!increaseDisabled) update(1); }}>+</button>
+                      </div>
+                      <button className="cart-remove" aria-label={`Remove ${name}`} aria-disabled={cartBusy} onClick={() => update("remove")}>Remove</button>
+                    </div>
+                  </div>
+                </li>;
+              })}
+            </ul>}
+            {store.recoveryEmail && cart.items.length > 0 && <CartReminders />}
+          </div>
+          {cart.items.length > 0 && <div className="cart-drawer-summary">
+            <div><span>Subtotal</span><strong>{currency.format(cart.subtotal)}</strong></div>
+            {store.paymentMode && !cartBusy && !cartError && cart.items.every((item) =>
+              item.purchaseType === "STANDARD" && (!item.availability || item.availability === "AVAILABLE"))
+              ? <Link className="muse-checkout-link" href="/checkout">Continue to checkout</Link>
+              : <p>{cartBusy ? "Updating cart…" : cartError ? "Resolve the cart error to continue." :
+                store.paymentMode ? "Review unavailable or pre-order items before checkout." : "Online checkout is unavailable."}</p>}
+          </div>}
+        </div>
+      </dialog>
       <dialog ref={dialogRef} aria-labelledby="muse-panel-title" onCancel={(event) => {
         event.preventDefault();
         setPanel(undefined);
