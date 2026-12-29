@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCatalogPage } from "../../catalog-page";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCatalogContinuation, useCatalogPage } from "../../catalog-page";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Product, Storefront } from "../../types";
 import { useGuestCart } from "../../cart";
 import { useStoreAnalytics } from "../../analytics";
@@ -53,16 +53,20 @@ function ProductPhoto({ product }: { product: Product }) {
 export default function Muse({ store, slug }: { store: Storefront; slug: string }) {
   const [collection, setCollection] = useState("");
   const [selected, setSelectedProduct] = useState<Product>();
-  const [productPage, setProductPage] = useState(1);
+  const [visibleCount, setVisibleCount] = useState(12);
   const [searchPage, setSearchPage] = useState(1);
   const [panel, setPanel] = useState<Panel>();
   const [query, setQuery] = useState("");
-  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [wishlist, setWishlist] = useState<Product[]>([]);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const { analytics, consent, updateConsent } = useStoreAnalytics();
   const paginated = Boolean(store.catalogPage);
   const categoryFilter = store.catalogPage?.canFilter && store.categories.includes(collection) ? collection : "";
-  const browsing = useCatalogPage(paginated && (productPage !== 1 || Boolean(categoryFilter)), productPage, categoryFilter);
+  const browsing = useCatalogPage(paginated && Boolean(categoryFilter), 1, categoryFilter);
+  const firstPage = categoryFilter ? browsing?.data?.catalogPage : store.catalogPage;
+  const continuation = useCatalogContinuation(collection, categoryFilter, firstPage);
+  const { load: loadNextPage } = continuation;
+  const loadMoreRef = useRef<HTMLButtonElement>(null);
   const search = query.trim();
   const readySearch = panel === "Search" && Boolean(search) && debouncedSearch === search;
   const searching = useCatalogPage(paginated && (readySearch || (panel !== "Search" && Boolean(selected && debouncedSearch))), searchPage, categoryFilter, debouncedSearch);
@@ -71,8 +75,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   ) : [];
   const matches = paginated ? searching?.data?.products ?? [] : localMatches;
   const resultCount = paginated ? searching?.data?.catalogPage?.total ?? searching?.data?.products.length : localMatches.length;
-  const pageProducts = browsing?.data?.products ?? (productPage === 1 && !categoryFilter ? store.products : []);
-  const pageInfo = browsing?.data?.catalogPage ?? store.catalogPage;
+  const firstProducts = categoryFilter ? browsing?.data?.products ?? [] : store.products;
+  const pageProducts = [...new Map([...firstProducts, ...continuation.products].map((product) => [product.id, product])).values()];
   const selectedProduct = searching?.data?.products.find(({ id }) => id === selected?.id) ??
     pageProducts.find(({ id }) => id === selected?.id) ?? selected;
 
@@ -91,19 +95,36 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
     minimumFractionDigits: 0,
   });
   const cartCount = cart.items.reduce((total, line) => total + line.quantity, 0);
-  const listedProducts = pageProducts.filter((product) => {
+  const listedProducts = collection === "Wishlist"
+    ? wishlist.map((product) => pageProducts.find(({ id }) => id === product.id) ?? product)
+    : pageProducts.filter((product) => {
     switch (collection) {
       case "":
       case "Shop all":
         return true;
       case "Offers":
         return Boolean(product.originalPrice);
-      case "Wishlist":
-        return wishlist.includes(product.id);
       default:
         return product.category === collection;
     }
   });
+
+  const hasMoreProducts = paginated ? continuation.hasMore : listedProducts.length > visibleCount;
+  const loadingFirstPage = Boolean(paginated && categoryFilter && !browsing);
+  const loadMore = useCallback(() => {
+    if (paginated) void loadNextPage();
+    else setVisibleCount((count) => count + 12);
+  }, [paginated, loadNextPage]);
+
+  useEffect(() => {
+    const button = loadMoreRef.current;
+    if (!button || !hasMoreProducts || (paginated && collection === "Offers") || continuation.loading || continuation.error || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { observer.disconnect(); loadMore(); }
+    }, { rootMargin: "0px 0px 240px" });
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [hasMoreProducts, continuation.loading, continuation.error, loadMore, visibleCount, selectedProduct?.id, panel, paginated, collection]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -140,7 +161,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
     analytics.track({ type: "PAGE_VIEW" });
     if (store.categories.includes(nextCollection)) analytics.track({ type: "CATEGORY_VIEW", category: nextCollection });
     setCollection(nextCollection);
-    setProductPage(1);
+    setVisibleCount(12);
     setSelectedProduct(undefined);
     setPanel(undefined);
     window.scrollTo(0, 0);
@@ -169,11 +190,11 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   }
 
   function toggleWishlist(product: Product) {
-    analytics.track({ type: wishlist.includes(product.id) ? "REMOVE_FROM_WISHLIST" : "ADD_TO_WISHLIST", productId: product.id });
+    analytics.track({ type: wishlist.some(({ id }) => id === product.id) ? "REMOVE_FROM_WISHLIST" : "ADD_TO_WISHLIST", productId: product.id });
     setWishlist((previous) =>
-      previous.includes(product.id)
-        ? previous.filter((id) => id !== product.id)
-        : [...previous, product.id],
+      previous.some(({ id }) => id === product.id)
+        ? previous.filter(({ id }) => id !== product.id)
+        : [...previous, product],
     );
   }
 
@@ -212,7 +233,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   }
 
   function wishlistButton(product: Product, detailed = false) {
-    const saved = wishlist.includes(product.id);
+    const saved = wishlist.some(({ id }) => id === product.id);
     return (
       <button
         className={detailed ? "buy outline" : "heart"}
@@ -312,7 +333,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
       <main>
         {store.catalogUnavailable && <p className="stock" role="status">Live stock is temporarily unavailable. Please try again shortly.</p>}
         {selectedProduct ? (
-          <section>
+          <section className="product-detail-section">
             <button onClick={() => showCollection(collection)}>← {collection || "Home"}</button>
             {"　/　"}
             <button onClick={() => showCollection(selectedProduct.category)}>{selectedProduct.category}</button>
@@ -326,14 +347,22 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                 {store.preorder.notice && `${store.preorder.notice}.`}
                 {purchaseButtons(selectedProduct)}
                 {wishlistButton(selectedProduct, true)}
-                <small>About this product</small>
-                <p>{selectedProduct.description}</p>
-                <details>
+                {selectedProduct.description && <p className="product-description">{selectedProduct.description}</p>}
+                <div className="product-authenticity">
+                  <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                    <path d="M12 22s7-3 7-9V5l-7-3-7 3v8c0 6 7 9 7 9Z" /><path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <div><strong>100% Authentic</strong><span>Our store’s authenticity promise.</span></div>
+                </div>
+                <details open>
                   <summary>Product details</summary>
-                  Size · {selectedProduct.size}<br />
-                  Brand · {selectedProduct.brand}<br />
-                  Category · {selectedProduct.category}
+                  <dl className="product-specs">
+                    {selectedProduct.brand && <div><dt>Brand</dt><dd>{selectedProduct.brand}</dd></div>}
+                    <div><dt>Category</dt><dd>{selectedProduct.category}</dd></div>
+                    {selectedProduct.size && <div><dt>Size</dt><dd>{selectedProduct.size}</dd></div>}
+                  </dl>
                 </details>
+                <details><summary>Shipping &amp; returns</summary><p>{store.policies.delivery}</p><p>{store.policies.returns}</p></details>
               </div>
             </div>
           </section>
@@ -356,25 +385,34 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                 <button onClick={() => setPanel("Menu")}>Categories <Arrow /></button>
               </div>
               <div className="grid">
-                {browsing?.error && <p role="alert">{browsing.error}</p>}
-                {paginated && (productPage > 1 || categoryFilter) && !browsing && <p role="status">Loading products…</p>}
-                {listedProducts.length ? listedProducts.map((product) => (
-                  <article key={product.id}>
-                    <button aria-label={`View ${product.name}`} onClick={() => showProduct(product)}>
+                {(paginated || collection === "Wishlist" ? listedProducts : listedProducts.slice(0, visibleCount)).map((product) => (
+                  <article key={product.id} className="catalog-product-card">
+                    <button className="catalog-product-photo" aria-label={`View ${product.name}`} onClick={() => showProduct(product)}>
                       <ProductPhoto product={product} />
                     </button>
                     {wishlistButton(product)}
-                    <small>{product.brand}</small>
+                    <small>{product.category}</small>
                     <button className="name" onClick={() => showProduct(product)}>{product.name}</button>
                     {price(product)}
                     {purchaseButtons(product)}
                   </article>
-                )) : (collection === "Wishlist" ? "Tap a heart to save a product." : !paginated || browsing?.data ? "No products found." : null)}
+                ))}
+                {(continuation.loading || loadingFirstPage) && Array.from({ length: 4 }, (_, index) => (
+                  <div className="catalog-skeleton" key={`loading-${index}`} aria-hidden="true">
+                    <div /><span /><span /><span />
+                  </div>
+                ))}
               </div>
-              {pageInfo && collection !== "Wishlist" && <div className="row">
-                <button disabled={productPage <= 1} onClick={() => setProductPage((page) => page - 1)}>Previous page</button>
-                <span>Page {productPage} of {Math.max(1, pageInfo.totalPages)}</span>
-                <button disabled={productPage >= pageInfo.totalPages} onClick={() => setProductPage((page) => page + 1)}>Next page</button>
+              {(continuation.loading || loadingFirstPage) && <p className="cart-sr-only" role="status">Loading products…</p>}
+              {browsing?.error && <p role="alert">{browsing.error}</p>}
+              {continuation.error && <p role="alert">{continuation.error}</p>}
+              {!listedProducts.length && !loadingFirstPage && !browsing?.error && <p className="catalog-empty">
+                {collection === "Wishlist" ? "Tap a heart to save a product." : "No products found."}
+              </p>}
+              {hasMoreProducts && collection !== "Wishlist" && <div className="catalog-load-more">
+                <button ref={loadMoreRef} type="button" className="link" disabled={continuation.loading} onClick={loadMore}>
+                  {continuation.loading ? "Loading…" : continuation.error ? "Retry loading products" : "Load more products"}
+                </button>
               </div>}
             </section>
           </>
