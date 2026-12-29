@@ -29,7 +29,7 @@ export default async function Home() {
   return (
     <StoreAnalytics key={entry.slug} slug={entry.slug}>
       {entry.store.catalogMode === "external" && <CatalogRefresh />}
-      <Template store={entry.store} slug={entry.slug} />
+      <Template key={entry.store.catalogMode ?? "feen"} store={entry.store} slug={entry.slug} />
     </StoreAnalytics>
   );
 }
