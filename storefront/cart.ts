@@ -123,7 +123,7 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
         }
         if (response.ok) {
           commit(await response.json() as Cart, product);
-          return;
+          return quantity > (previous?.quantity ?? 0);
         }
         if (response.status === 409 || response.status === 410) {
           baseline = await restore();

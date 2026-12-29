@@ -54,6 +54,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   const [collection, setCollection] = useState("");
   const [selected, setSelectedProduct] = useState<Product>();
   const [visibleCount, setVisibleCount] = useState(12);
+  const [cartPulse, setCartPulse] = useState(0);
   const [searchPage, setSearchPage] = useState(1);
   const [panel, setPanel] = useState<Panel>();
   const [query, setQuery] = useState("");
@@ -199,7 +200,9 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   }
 
   function changeQuantity(product: Pick<Product, "id" | "name" | "price" | "image">, mode: OrderMode, delta: number) {
-    void change(product, mode === "preorder" ? "PRE_ORDER" : "STANDARD", delta);
+    void change(product, mode === "preorder" ? "PRE_ORDER" : "STANDARD", delta).then((added) => {
+      if (added) setCartPulse((pulse) => pulse + 1);
+    });
     setPanel("Your cart");
   }
 
@@ -308,7 +311,10 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
     <div className="muse" style={{ "--wine": store.branding?.primary, "--store-accent": store.branding?.accent } as React.CSSProperties}>
       {store.preorder.notice && <button className="notice" onClick={() => setPanel("Delivery")}>{store.preorder.notice}　<Arrow /></button>}
       <header>
-        <button onClick={() => setPanel("Menu")}>Menu <Arrow /></button>
+        <div className="header-start">
+          <button className="header-menu" onClick={() => setPanel("Menu")}>Menu <Arrow /></button>
+          <button className="desktop header-search" onClick={showSearch}>Search</button>
+        </div>
         <button className="logo" aria-label={`${store.name} home`} onClick={() => showCollection()}>
           {store.branding?.logo ? (
             /* Store logos are supplied by merchants and rendered directly without fetching them server-side. */
@@ -317,15 +323,17 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
           ) : <>{store.wordmark.text}{store.wordmark.accent && <span>{store.wordmark.accent}</span>}</>}
         </button>
         <div className="actions">
-          <button onClick={showSearch}>Search</button>
-          <button className="desktop" onClick={() => showCollection("Wishlist")}>Wishlist {wishlist.length || ""}</button>
-          <button aria-label={`Open cart, ${cartCount} items`} onClick={() => { analytics.track({ type: "VIEW_CART" }); setPanel("Your cart"); }}>
+          <button className="desktop header-action" onClick={() => showCollection("Wishlist")}>Wishlist
+            {wishlist.length > 0 && <span className="count">{wishlist.length}</span>}
+          </button>
+          <button className="desktop" onClick={() => setPanel("My account")}>Account</button>
+          <button className="header-action" aria-label={`Open cart, ${cartCount} items`} onClick={() => { analytics.track({ type: "VIEW_CART" }); setPanel("Your cart"); }}>
             <svg aria-hidden="true" width="22" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M1 3h3l3 13h13l2-9H5" />
               <circle cx="9" cy="21" r="1" />
               <circle cx="19" cy="21" r="1" />
             </svg>{" "}
-            <span className="count">{cartCount}</span>
+            <span key={cartPulse} className={cartPulse ? "count cart-bubble" : "count"}>{cartCount}</span>
           </button>
         </div>
       </header>
@@ -478,7 +486,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
         onCancel={(event) => { event.preventDefault(); setPanel(undefined); }}>
         <div className="cart-drawer-layout">
           <div className="cart-drawer-heading">
-            <h2 id="muse-cart-title">Your cart <span>{cartCount} {cartCount === 1 ? "item" : "items"}</span></h2>
+            <h2 id="muse-cart-title">Your cart <span key={cartPulse} className={cartPulse ? "cart-bubble" : undefined}>{cartCount} {cartCount === 1 ? "item" : "items"}</span></h2>
             <button ref={cartCloseRef} className="cart-close" aria-label="Close cart" onClick={() => setPanel(undefined)}>×</button>
           </div>
           <div className="cart-drawer-body">
@@ -498,7 +506,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                 function update(delta: number | "remove") {
                   if (cartBusy) return;
                   if (delta === "remove" || (delta === -1 && quantity === 1)) cartCloseRef.current?.focus();
-                  void change(product, purchaseType, delta);
+                  void change(product, purchaseType, delta).then((added) => { if (added) setCartPulse((pulse) => pulse + 1); });
                 }
 
                 return <li className="cart-line" key={`${productId}:${purchaseType}`}>
