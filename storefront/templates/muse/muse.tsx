@@ -58,12 +58,19 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   const [panel, setPanel] = useState<Panel>();
   const [query, setQuery] = useState("");
   const [wishlist, setWishlist] = useState<string[]>([]);
-  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const { analytics, consent, updateConsent } = useStoreAnalytics();
   const paginated = Boolean(store.catalogPage);
   const categoryFilter = store.catalogPage?.canFilter && store.categories.includes(collection) ? collection : "";
   const browsing = useCatalogPage(paginated && (productPage !== 1 || Boolean(categoryFilter)), productPage, categoryFilter);
-  const searching = useCatalogPage(paginated && (panel === "Search" || Boolean(selected)) && Boolean(submittedSearch), searchPage, categoryFilter, submittedSearch);
+  const search = query.trim();
+  const readySearch = panel === "Search" && Boolean(search) && debouncedSearch === search;
+  const searching = useCatalogPage(paginated && (readySearch || (panel !== "Search" && Boolean(selected && debouncedSearch))), searchPage, categoryFilter, debouncedSearch);
+  const localMatches = readySearch && !paginated ? store.products.filter(({ name, category, brand }) =>
+    `${name} ${category} ${brand}`.toLowerCase().includes(search.toLowerCase()),
+  ) : [];
+  const matches = paginated ? searching?.data?.products ?? [] : localMatches;
+  const resultCount = paginated ? searching?.data?.catalogPage?.total ?? searching?.data?.products.length : localMatches.length;
   const pageProducts = browsing?.data?.products ?? (productPage === 1 && !categoryFilter ? store.products : []);
   const pageInfo = browsing?.data?.catalogPage ?? store.catalogPage;
   const selectedProduct = searching?.data?.products.find(({ id }) => id === selected?.id) ??
@@ -113,13 +120,21 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
     if (panel === "Search") searchRef.current?.focus();
   }, [panel]);
 
+  useEffect(() => {
+    if (panel !== "Search" || !search) return;
+    const timer = window.setTimeout(() => { setDebouncedSearch(search); setSearchPage(1); }, 350);
+    return () => window.clearTimeout(timer);
+  }, [panel, search]);
+
   const recordedSearch = useRef("");
   useEffect(() => {
-    if (!paginated || !submittedSearch || !searching?.data || recordedSearch.current === submittedSearch) return;
-    recordedSearch.current = submittedSearch;
-    analytics.track({ type: "SEARCH", query: submittedSearch,
-      resultCount: Math.min(100000, searching.data.catalogPage?.total ?? searching.data.products.length) });
-  }, [analytics, paginated, searching, submittedSearch]);
+    if (!readySearch || resultCount === undefined || recordedSearch.current === debouncedSearch) return;
+    const timer = window.setTimeout(() => {
+      recordedSearch.current = debouncedSearch;
+      analytics.track({ type: "SEARCH", query: debouncedSearch, resultCount: Math.min(100000, resultCount) });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [analytics, readySearch, debouncedSearch, resultCount]);
 
   function showCollection(nextCollection = "") {
     analytics.track({ type: "PAGE_VIEW" });
@@ -132,7 +147,13 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   }
 
   function showProduct(product: Product) {
-    if (panel === "Search" && submittedSearch) analytics.track({ type: "SEARCH_RESULT_CLICK", productId: product.id, query: submittedSearch.slice(0, 100) });
+    if (readySearch) {
+      if (resultCount !== undefined && recordedSearch.current !== debouncedSearch) {
+        recordedSearch.current = debouncedSearch;
+        analytics.track({ type: "SEARCH", query: debouncedSearch, resultCount: Math.min(100000, resultCount) });
+      }
+      analytics.track({ type: "SEARCH_RESULT_CLICK", productId: product.id, query: debouncedSearch });
+    }
     analytics.track({ type: "PRODUCT_VIEW", productId: product.id });
     setSelectedProduct(product);
     setPanel(undefined);
@@ -140,8 +161,9 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   }
 
   function showSearch() {
+    recordedSearch.current = "";
     setQuery("");
-    setSubmittedSearch("");
+    setDebouncedSearch("");
     setSearchPage(1);
     setPanel("Search");
   }
@@ -212,46 +234,38 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
             <button className="item" onClick={() => setPanel("My account")}>Account</button>
           </>
         );
-      case "Search": {
-        const search = query.trim().toLowerCase();
-        const localMatches = store.products.filter(({ name, category, brand }) =>
-          `${name} ${category} ${brand}`.toLowerCase().includes(search),
-        );
-        const matches = paginated ? searching?.data?.products ?? [] : localMatches;
-        return (
-          <>
-            <form className="search-form" onSubmit={(event) => {
-              event.preventDefault();
-              if (!search) return;
-              recordedSearch.current = "";
-              setSubmittedSearch(search.slice(0, 100));
-              setSearchPage(1);
-              if (!paginated) analytics.track({ type: "SEARCH", query: search.slice(0, 100), resultCount: matches.length });
-            }}>
-              <input
-              ref={searchRef}
-              type="search"
-              aria-label="Search products, brands or categories"
-              placeholder="Search products, brands or categories"
-              value={query}
-              onChange={(event) => { setQuery(event.currentTarget.value); setSubmittedSearch(""); }}
-              />
-              <button type="submit">Search</button>
-            </form>
-            {searching?.error && <p role="alert">{searching.error}</p>}
-            {paginated && submittedSearch && !searching && <p role="status">Searching catalog…</p>}
-            {matches.length ? matches.map((product) => (
-              <button key={product.id} className="item" onClick={() => showProduct(product)}>
-                {product.name} · {currency.format(product.price)}
-              </button>
-            )) : !paginated || searching?.data ? <p>No products found.</p> : null}
-            {searching?.data?.catalogPage && <div className="row">
-              <button disabled={searchPage <= 1} onClick={() => setSearchPage((page) => page - 1)}>Previous results</button>
-              <button disabled={searchPage >= searching.data!.catalogPage!.totalPages} onClick={() => setSearchPage((page) => page + 1)}>Next results</button>
+      case "Search":
+        return <>
+          <div className="muse-search-field">
+            <input ref={searchRef} type="search" aria-label="Search products, brands or categories"
+              placeholder="Search products, brands or categories" value={query} maxLength={100}
+              onChange={(event) => setQuery(event.currentTarget.value)} />
+          </div>
+          <div className="muse-search-results">
+            {!search && <p className="muse-search-message">Type a product, brand or category to see results.</p>}
+            {search && (!readySearch || (paginated && !searching)) && <p className="muse-search-message" role="status">Searching…</p>}
+            {searching?.error && <p className="muse-search-message" role="alert">{searching.error}</p>}
+            {readySearch && resultCount === 0 && <p className="muse-search-message" role="status">No products found for “{search}”.</p>}
+            {matches.length > 0 && <ul aria-label="Search results">
+              {matches.map((product) => <li key={product.id}>
+                <button type="button" className="muse-search-result" onClick={() => showProduct(product)}>
+                  <ProductPhoto product={product} />
+                  <span><strong>{product.name}</strong><small>{product.brand || product.category}</small></span>
+                  <span className="muse-search-price"><strong>{currency.format(product.price)}</strong>
+                    {product.trackInventory && product.stock !== undefined && <small className={product.stock > 0 ? "muse-in-stock" : "muse-sold-out"}>
+                      {product.stock > 0 ? "In stock" : "Sold out"}
+                    </small>}
+                  </span>
+                </button>
+              </li>)}
+            </ul>}
+            {!!searching?.data?.catalogPage && searching.data.catalogPage.totalPages > 1 && <div className="muse-search-pagination">
+              <button disabled={searchPage <= 1} onClick={() => setSearchPage((page) => page - 1)}>Previous</button>
+              <span>Page {searchPage} of {searching.data.catalogPage.totalPages}</span>
+              <button disabled={searchPage >= searching.data.catalogPage.totalPages} onClick={() => setSearchPage((page) => page + 1)}>Next</button>
             </div>}
-          </>
-        );
-      }
+          </div>
+        </>;
       case "Delivery":
         return store.policies.delivery;
       case "Returns":
@@ -479,15 +493,19 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
           </div>}
         </div>
       </dialog>
-      <dialog ref={dialogRef} aria-labelledby="muse-panel-title" onCancel={(event) => {
+      <dialog ref={dialogRef} className={panel === "Search" ? "muse-search-dialog" : undefined} aria-labelledby="muse-panel-title"
+        onClick={(event) => { if (panel === "Search" && event.target === event.currentTarget) setPanel(undefined); }}
+        onCancel={(event) => {
         event.preventDefault();
         setPanel(undefined);
       }}>
-        <div className="row">
-          <h2 id="muse-panel-title">{panel}</h2>
-          <button aria-label="Close" onClick={() => setPanel(undefined)}>✕</button>
+        <div className={panel === "Search" ? "muse-search-shell" : undefined}>
+          <div className="row">
+            <h2 id="muse-panel-title">{panel}</h2>
+            <button aria-label={panel === "Search" ? "Close search" : "Close"} onClick={() => setPanel(undefined)}>✕</button>
+          </div>
+          {panelContent()}
         </div>
-        {panelContent()}
       </dialog>
     </div>
   );
