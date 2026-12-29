@@ -42,7 +42,7 @@ function CartReminders() {
 
 function ProductPhoto({ product }: { product: Product }) {
   const style = {
-    "--product-image": `url(${JSON.stringify(product.image.src)})`,
+    "--product-image": product.image.src ? `url(${JSON.stringify(product.image.src)})` : undefined,
     "--product-position": product.image.position,
     "--product-size": product.image.size,
   } as CSSProperties;
@@ -450,7 +450,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                 }
 
                 return <li className="cart-line" key={`${productId}:${purchaseType}`}>
-                  <div className="cart-thumb" aria-hidden="true" style={{ backgroundImage: `url(${JSON.stringify(image.src)})` }} />
+                  <div className="cart-thumb" aria-hidden="true" style={image.src ? { backgroundImage: `url(${JSON.stringify(image.src)})` } : undefined} />
                   <div className="cart-line-details">
                     <div className="cart-line-title"><h3>{name}</h3>{!blocked && <strong>{currency.format(price * quantity)}</strong>}</div>
                     {status && <p className={blocked ? "cart-stock cart-drawer-error" : "cart-stock"}>{status}</p>}

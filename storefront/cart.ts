@@ -18,9 +18,17 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
   const read = useRef<Promise<Cart> | null>(null);
   const key = `feen_cart_${slug}`;
 
-  function commit(value: Cart) {
-    current.current = value;
-    setCart(value);
+  function commit(value: Cart, added?: Pick<Product, "id" | "image">) {
+    const previous = new Map(current.current.items.map(({ productId, image }) => [productId, image]));
+    const listed = new Map(products.map(({ id, image }) => [id, image]));
+    const items = value.items.map((item) => {
+      if (item.image.src) return item;
+      const image = (item.productId === added?.id && added.image.src ? added.image : undefined)
+        ?? previous.get(item.productId) ?? listed.get(item.productId);
+      return image?.src ? { ...item, image } : item;
+    });
+    current.current = { ...value, items };
+    setCart(current.current);
     try {
       const snapshot = JSON.stringify({
         version: value.version,
@@ -114,7 +122,7 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
           continue;
         }
         if (response.ok) {
-          commit(await response.json() as Cart);
+          commit(await response.json() as Cart, product);
           return;
         }
         if (response.status === 409 || response.status === 410) {
