@@ -42,7 +42,7 @@ async function forward(request: NextRequest, context: RouteContext<"/api/storefr
     }
     const search = resource === "catalog" || resource === "checkout-status" ? request.nextUrl.search : "";
     const upstream = await fetch(`${apiBase}/v1/storefronts/${slug}/${resource}${search}`, {
-      method, body, cache: "no-store", signal: AbortSignal.timeout(resource === "checkout" ? 15000 : 6500),
+      method, body, cache: "no-store", signal: AbortSignal.timeout(resource === "checkout" ? 15000 : resource === "checkout-status" ? 10000 : 6500),
       headers: {
         "content-type": "application/json",
         "user-agent": request.headers.get("user-agent") ?? "",

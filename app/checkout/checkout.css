@@ -16,3 +16,30 @@
 .checkout-error button { text-decoration: underline; }
 .checkout-confirmation { max-width: 560px; margin-top: 20px; overflow-wrap: anywhere; }
 @media (max-width: 690px) { .checkout-grid { grid-template-columns: 1fr; } .checkout-summary { grid-row: 1; } }
+
+.checkout-page a { text-decoration: none; }
+.checkout-back { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; font-weight: 600; }
+.checkout-back:hover { color: #352391; }
+.checkout-intro { color: #596273; margin: -8px 0 24px; }
+.checkout-card { box-shadow: 0 2px 12px #15162408; padding: clamp(16px, 3vw, 28px); }
+.checkout-card h2 { margin: 0; }
+.checkout-label { display: flex; align-items: center; gap: 7px; font-weight: 550; }
+.checkout-label svg { color: #6451bd; flex: none; }
+.checkout-card input:focus-visible, .checkout-card textarea:focus-visible { outline: 2px solid #6145f5; outline-offset: 1px; }
+.checkout-methods { display: grid; gap: 8px; border: 0; padding: 0; min-width: 0; }
+.checkout-methods legend { font-weight: 650; margin-bottom: 10px; }
+.checkout-card .checkout-method { display: flex; gap: 10px; align-items: center; padding: 9px 12px; min-height: 48px; border: 1px solid #e4e7ec; border-radius: 8px; cursor: pointer; }
+.checkout-method:has(:checked) { border-color: #6145f5; background: #f5f2ff; }
+.checkout-method img { border-radius: 5px; object-fit: contain; }
+.checkout-card .checkout-method input { width: 16px; min-height: 0; margin: 0; accent-color: #6145f5; }
+.checkout-method small { margin-inline-start: auto; color: #5f4c81; }
+.checkout-test { color: #674d17; background: #fff8e5; border-radius: 8px; padding: 9px 12px; }
+.checkout-submit { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.checkout-submit:hover:not(:disabled) { background: #432ac4; }
+.checkout-error button, .checkout-copy { text-decoration: none; cursor: pointer; border: 1px solid #e4e7ec; padding: 4px 8px; border-radius: 6px; }
+.checkout-transfer { background: #f8f7fc; border-radius: 8px; padding: 12px; }
+.checkout-transfer dl { display: grid; gap: 4px; }
+.checkout-transfer dt { color: #596273; font-size: 13px; }
+.checkout-transfer dd { margin: 0 0 8px; font-weight: 600; }
+@media (max-width: 375px) { .checkout-fields { grid-template-columns: 1fr; } }
+@media (max-width: 430px) { .checkout-method img[width="100"] { width: 64px; height: auto; } }

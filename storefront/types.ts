@@ -21,6 +21,7 @@ export type Product = {
 
 export type Storefront = {
   recoveryEmail?: boolean;
+  paymentMethods?: PaymentOption[];
   paymentMode?: "test" | "live" | null;
   catalogMode?: "external";
   catalogUnavailable?: boolean;
@@ -38,3 +39,5 @@ export type Storefront = {
   policies: { delivery: string; returns: string };
   products: Product[];
 };
+
+export type PaymentOption = { id: "paystack" | "flutterwave" | "bachs" | "bankTransfer"; mode: "test" | "live" };
