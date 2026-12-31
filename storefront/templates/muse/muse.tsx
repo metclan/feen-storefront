@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Minus, Plus, Trash2 } from "lucide-react";
 import { useCatalogContinuation, useCatalogPage } from "../../catalog-page";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Product, Storefront } from "../../types";
@@ -516,12 +517,12 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                     {status && <p className={blocked ? "cart-stock cart-drawer-error" : "cart-stock"}>{status}</p>}
                     <div className="cart-line-actions">
                       <div className="cart-quantity" role="group" aria-label={`Quantity for ${name}`}>
-                        <button aria-label={`Decrease quantity of ${name}`} aria-disabled={cartBusy} onClick={() => update(-1)}>−</button>
+                        <button aria-label={`Decrease quantity of ${name}`} aria-disabled={cartBusy} onClick={() => update(-1)}><Minus size={16} aria-hidden="true" /></button>
                         <span aria-label={`Quantity ${quantity}`}>{quantity}</span>
                         <button aria-label={`Increase quantity of ${name}`} aria-disabled={cartBusy || increaseDisabled}
-                          onClick={() => { if (!increaseDisabled) update(1); }}>+</button>
+                          onClick={() => { if (!increaseDisabled) update(1); }}><Plus size={16} aria-hidden="true" /></button>
                       </div>
-                      <button className="cart-remove" aria-label={`Remove ${name}`} aria-disabled={cartBusy} onClick={() => update("remove")}>Remove</button>
+                      <button className="cart-remove" aria-label={`Remove ${name}`} aria-disabled={cartBusy} onClick={() => update("remove")}><Trash2 size={17} aria-hidden="true" /></button>
                     </div>
                   </div>
                 </li>;

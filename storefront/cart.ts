@@ -83,10 +83,12 @@ export function useGuestCart(slug: string, products: Product[], cartSession: () 
     void refresh();
     window.addEventListener("storage", onStorage);
     window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
     return () => {
       active = false;
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
     };
     // The host selects the tenant, and a template is remounted when that tenant changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
