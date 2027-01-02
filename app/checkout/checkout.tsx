@@ -80,15 +80,13 @@ export default function Checkout({ name, methods }: { name: string; methods: Pay
         {!purchasable && <p role="alert">Review unavailable or pre-order items before proceeding.</p>}
         <fieldset className="checkout-methods" disabled={busy}>
           <legend>Payment method</legend>
-          {methods.map(({ id, mode }) => <label className="checkout-method" key={id}>
+          {methods.map(({ id }) => <label className="checkout-method" key={id}>
             <input type="radio" name="paymentChoice" value={id} checked={method.id === id} onChange={() => setSelected(id)} />
             {id === "bankTransfer" ? <Landmark size={24} aria-hidden="true" />
               : <Image src={"/brands/" + logos[id]} width={id === "flutterwave" ? 100 : 28} height={28} alt="" />}
             <strong>{methodLabels[id]}</strong>
-            {mode === "test" && <small>Test mode</small>}
           </label>)}
         </fieldset>
-        {method.mode === "test" && <p role="status" className="checkout-test">Use {methodLabels[method.id]} test payment details.</p>}
         <button className="checkout-submit" disabled={busy || !purchasable || total < 5000}><LockKeyhole size={17} />
           {busy ? "Preparing checkout…" : method.id === "bankTransfer" ? "Place order and get transfer details" : `Pay ${format(total)} with ${methodLabels[method.id]}`}
         </button>

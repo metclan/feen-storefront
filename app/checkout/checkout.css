@@ -32,8 +32,6 @@
 .checkout-method:has(:checked) { border-color: #6145f5; background: #f5f2ff; }
 .checkout-method img { border-radius: 5px; object-fit: contain; }
 .checkout-card .checkout-method input { width: 16px; min-height: 0; margin: 0; accent-color: #6145f5; }
-.checkout-method small { margin-inline-start: auto; color: #5f4c81; }
-.checkout-test { color: #674d17; background: #fff8e5; border-radius: 8px; padding: 9px 12px; }
 .checkout-submit { display: flex; justify-content: center; align-items: center; gap: 8px; }
 .checkout-submit:hover:not(:disabled) { background: #432ac4; }
 .checkout-error button, .checkout-copy { text-decoration: none; cursor: pointer; border: 1px solid #e4e7ec; padding: 4px 8px; border-radius: 6px; }
