@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { productPath } from "../../product-url";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
 import { useCatalogContinuation, useCatalogPage } from "../../catalog-page";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -51,9 +53,11 @@ function ProductPhoto({ product }: { product: Product }) {
   return <div className="photo" role="img" aria-label={product.name} style={style} />;
 }
 
-export default function Muse({ store, slug }: { store: Storefront; slug: string }) {
-  const [collection, setCollection] = useState("");
-  const [selected, setSelectedProduct] = useState<Product>();
+export default function Muse({ store, slug, product: selectedProduct, initialCollection = "" }: {
+  store: Storefront; slug: string; product?: Product; initialCollection?: string;
+}) {
+  const router = useRouter();
+  const [collection, setCollection] = useState(initialCollection);
   const [visibleCount, setVisibleCount] = useState(12);
   const [cartPulse, setCartPulse] = useState(0);
   const [searchPage, setSearchPage] = useState(1);
@@ -73,7 +77,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   const loadMoreRef = useRef<HTMLButtonElement>(null);
   const search = query.trim();
   const readySearch = panel === "Search" && Boolean(search) && debouncedSearch === search;
-  const searching = useCatalogPage(paginated && (readySearch || (panel !== "Search" && Boolean(selected && debouncedSearch))), searchPage, categoryFilter, debouncedSearch);
+  const searching = useCatalogPage(paginated && readySearch, searchPage, categoryFilter, debouncedSearch);
   const localMatches = readySearch && !paginated ? store.products.filter(({ name, category, brand }) =>
     `${name} ${category} ${brand}`.toLowerCase().includes(search.toLowerCase()),
   ) : [];
@@ -81,8 +85,6 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   const resultCount = paginated ? searching?.data?.catalogPage?.total ?? searching?.data?.products.length : localMatches.length;
   const firstProducts = categoryFilter ? browsing?.data?.products ?? [] : store.products;
   const pageProducts = [...new Map([...firstProducts, ...continuation.products].map((product) => [product.id, product])).values()];
-  const selectedProduct = searching?.data?.products.find(({ id }) => id === selected?.id) ??
-    pageProducts.find(({ id }) => id === selected?.id) ?? selected;
 
   const { cart, change, error: cartError, busy: cartBusy } = useGuestCart(slug, store.products, analytics.cartSession);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -122,13 +124,13 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
 
   useEffect(() => {
     const button = loadMoreRef.current;
-    if (!button || !hasMoreProducts || (paginated && collection === "Offers") || continuation.loading || continuation.error || !("IntersectionObserver" in window)) return;
+    if (!button || selectedProduct || !hasMoreProducts || (paginated && collection === "Offers") || continuation.loading || continuation.error || !("IntersectionObserver" in window)) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { observer.disconnect(); loadMore(); }
     }, { rootMargin: "0px 0px 240px" });
     observer.observe(button);
     return () => observer.disconnect();
-  }, [hasMoreProducts, continuation.loading, continuation.error, loadMore, visibleCount, selectedProduct?.id, panel, paginated, collection]);
+  }, [hasMoreProducts, continuation.loading, continuation.error, loadMore, visibleCount, selectedProduct, panel, paginated, collection]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -162,16 +164,20 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   }, [analytics, readySearch, debouncedSearch, resultCount]);
 
   function showCollection(nextCollection = "") {
+    if (selectedProduct) {
+      router.push(nextCollection ? "/?" + new URLSearchParams({ collection: nextCollection }) : "/");
+      setPanel(undefined);
+      return;
+    }
     analytics.track({ type: "PAGE_VIEW" });
     if (store.categories.includes(nextCollection)) analytics.track({ type: "CATEGORY_VIEW", category: nextCollection });
     setCollection(nextCollection);
     setVisibleCount(12);
-    setSelectedProduct(undefined);
     setPanel(undefined);
     window.scrollTo(0, 0);
   }
 
-  function showProduct(product: Product) {
+  function trackSearchSelection(product: Product) {
     if (readySearch) {
       if (resultCount !== undefined && recordedSearch.current !== debouncedSearch) {
         recordedSearch.current = debouncedSearch;
@@ -179,11 +185,15 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
       }
       analytics.track({ type: "SEARCH_RESULT_CLICK", productId: product.id, query: debouncedSearch });
     }
-    analytics.track({ type: "PRODUCT_VIEW", productId: product.id });
-    setSelectedProduct(product);
     setPanel(undefined);
-    window.scrollTo(0, 0);
   }
+
+  const viewedProduct = useRef<string>(undefined);
+  useEffect(() => {
+    if (!selectedProduct || viewedProduct.current === selectedProduct.id) return;
+    viewedProduct.current = selectedProduct.id;
+    analytics.track({ type: "PRODUCT_VIEW", productId: selectedProduct.id });
+  }, [analytics, selectedProduct]);
 
   function showSearch() {
     recordedSearch.current = "";
@@ -287,7 +297,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                   </span>
                 </button>
                 {searchPreview === product.id && <div className="muse-search-preview">
-                  <button type="button" onClick={() => showProduct(product)}>View product <span aria-hidden="true">→</span></button>
+                  <Link href={productPath(product)} prefetch={false} onNavigate={() => trackSearchSelection(product)}>View product <span aria-hidden="true">→</span></Link>
                 </div>}
               </li>)}
             </ul>}
@@ -359,8 +369,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
             <div className="detail">
               <ProductPhoto product={selectedProduct} />
               <div>
-                <small>{selectedProduct.brand} · {selectedProduct.category}</small>
-                <h2>{selectedProduct.name}</h2>
+                <small>{[selectedProduct.brand, selectedProduct.category].filter(Boolean).join(" · ")}</small>
+                <h1>{selectedProduct.name}</h1>
                 {price(selectedProduct)}
                 <p className="stock">●　{selectedProduct.trackInventory && selectedProduct.stock === 0 ? "Out of stock" : "In stock"}</p>
                 {store.preorder.notice && `${store.preorder.notice}.`}
@@ -406,12 +416,12 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
               <div className="grid">
                 {(paginated || collection === "Wishlist" ? listedProducts : listedProducts.slice(0, visibleCount)).map((product) => (
                   <article key={product.id} className="catalog-product-card">
-                    <button className="catalog-product-photo" aria-label={`View ${product.name}`} onClick={() => showProduct(product)}>
+                    <Link className="catalog-product-photo" aria-label={`View ${product.name}`} href={productPath(product)} prefetch={false}>
                       <ProductPhoto product={product} />
-                    </button>
+                    </Link>
                     {wishlistButton(product)}
                     <small>{product.category}</small>
-                    <button className="name" onClick={() => showProduct(product)}>{product.name}</button>
+                    <Link className="name" href={productPath(product)} prefetch={false}>{product.name}</Link>
                     {price(product)}
                     {purchaseButtons(product)}
                   </article>

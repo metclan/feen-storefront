@@ -16,7 +16,7 @@ export async function generateMetadata() {
   }
 }
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ collection?: string }> }) {
   let entry;
   try {
     entry = await loadStore();
@@ -26,10 +26,12 @@ export default async function Home() {
   if (!entry || !Object.hasOwn(templates, entry.store.template)) notFound();
   const Template = templates[entry.store.template as TemplateId];
 
+  const requested = (await searchParams).collection;
+  const initialCollection = requested && [...entry.store.categories, "Shop all", "Wishlist", "Offers"].includes(requested) ? requested : "";
   return (
     <StoreAnalytics key={entry.slug} slug={entry.slug}>
       {entry.store.catalogMode === "external" && <CatalogRefresh />}
-      <Template key={entry.store.catalogMode ?? "feen"} store={entry.store} slug={entry.slug} />
+      <Template key={entry.store.catalogMode ?? "feen"} store={entry.store} slug={entry.slug} initialCollection={initialCollection} />
     </StoreAnalytics>
   );
 }

@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { headers } from "next/headers";
-import type { Storefront } from "./types";
+import type { Product, Storefront } from "./types";
 
 export const apiBase = process.env.FEEN_API_URL ?? "http://127.0.0.1:4100";
 const reserved = new Set([
@@ -35,8 +35,10 @@ export async function resolveStore(hostHeader: string | null) {
   return slugPattern.test(slug) ? slug : null;
 }
 
+const requestStoreSlug = cache(async () => resolveStore((await headers()).get("host")));
+
 export const loadStore = cache(async () => {
-  const slug = await resolveStore((await headers()).get("host"));
+  const slug = await requestStoreSlug();
   if (!slug) return null;
   const response = await fetch(`${apiBase}/v1/storefronts/${slug}`, {
     cache: "no-store", signal: AbortSignal.timeout(4000),
@@ -50,3 +52,18 @@ export function canonicalStoreUrl(slug: string, primary?: string | null) {
   const root = process.env.FEEN_ROOT_DOMAIN ?? "getfeen.com";
   return `https://${primary ?? `${slug}.${root}`}`;
 }
+
+export const loadStoreProduct = cache(async (productSlug: string) => {
+  if (productSlug.length > 240 || !/^[a-z0-9]+(?:-+[a-z0-9]+)*$/.test(productSlug)) return null;
+  const slug = await requestStoreSlug();
+  if (!slug) return null;
+  const [entry, response] = await Promise.all([
+    loadStore(),
+    fetch(`${apiBase}/v1/storefronts/${slug}/products/${encodeURIComponent(productSlug)}`, {
+      cache: "no-store", signal: AbortSignal.timeout(6500),
+    }),
+  ]);
+  if (!entry || response.status === 404) return null;
+  if (!response.ok) throw new Error("Product temporarily unavailable.");
+  return { ...entry, product: await response.json() as Product };
+});

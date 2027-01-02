@@ -626,11 +626,13 @@ body:has(.muse .muse-search-dialog[open]) { overflow: hidden; }
 .muse .catalog-product-card .name { font-weight: 600; }
 .muse .catalog-product-card .price { margin-top: 9px; }
 .muse .catalog-product-card .buy { width: 100%; margin-top: 0; border-radius: 4px; }
-.muse .catalog-product-photo { width: 100%; }
+.muse .catalog-product-photo { display: block; width: 100%; }
+.muse .catalog-product-card a { color: inherit; text-decoration: none; }
+.muse .catalog-product-card a.name:hover { text-decoration: underline; }
 .muse .catalog-product-photo .photo { --muse-photo-inset: 10%; --muse-photo-fit: contain; }
 .muse .product-detail-section { max-width: 1460px; margin-inline: auto; }
 .muse .detail > .photo { --muse-photo-inset: 10%; --muse-photo-fit: contain; border: 0; background: #faf9f8; align-self: start; }
-.muse .detail h2 { font-size: clamp(27px, 4vw, 54px); line-height: 1.12; overflow-wrap: anywhere; margin: 7px 0 12px; }
+.muse .detail :is(h1, h2) { font-size: clamp(27px, 4vw, 54px); line-height: 1.12; overflow-wrap: anywhere; margin: 7px 0 12px; }
 .muse .detail .stock { margin: 12px 0; }
 .muse .product-description { color: #5e595b; line-height: 1.7; white-space: pre-wrap; margin: 18px 0; }
 .muse .product-authenticity { display: flex; align-items: center; gap: 12px; border-block: var(--line); padding: 14px 0; margin: 18px 0; }
@@ -695,11 +697,12 @@ body:has(.muse .muse-search-dialog[open]) { overflow: hidden; }
 
 .muse header .header-search-mobile { display: none; }
 .muse-search-preview { padding: 0 12px 10px; }
-.muse .muse-search-preview button {
+.muse .muse-search-preview a {
+  display: inline-flex; align-items: center; gap: 5px;
   min-height: 44px; border-radius: 8px; padding-inline: 14px;
   background: var(--wine); color: white; font-weight: 600; text-decoration: none;
 }
-.muse .muse-search-preview button:hover { filter: brightness(.9); }
+.muse .muse-search-preview a:hover { filter: brightness(.9); }
 @media (max-width: 760px) {
   .muse header { row-gap: 6px; padding-block: 8px 12px; }
   .muse header .header-search-mobile {
