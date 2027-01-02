@@ -692,3 +692,22 @@ body:has(.muse .muse-search-dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .muse .cart-bubble { animation: none; }
 }
+
+.muse header .header-search-mobile { display: none; }
+.muse-search-preview { padding: 0 12px 10px; }
+.muse .muse-search-preview button {
+  min-height: 44px; border-radius: 8px; padding-inline: 14px;
+  background: var(--wine); color: white; font-weight: 600; text-decoration: none;
+}
+.muse .muse-search-preview button:hover { filter: brightness(.9); }
+@media (max-width: 760px) {
+  .muse header { row-gap: 6px; padding-block: 8px 12px; }
+  .muse header .header-search-mobile {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 10px;
+    padding-inline: 13px; border: var(--line); border-radius: 9px;
+    background: #f8f5f5; color: #51464e; text-align: start;
+  }
+  .muse header .header-search-mobile:hover { text-decoration: none; background: #f2ebee; }
+  .muse .muse-search-dialog { max-height: min(720px, 82dvh); }
+  .muse-search-shell { max-height: min(720px, 82dvh); }
+}

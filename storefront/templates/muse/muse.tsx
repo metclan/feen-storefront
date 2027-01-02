@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Search, Trash2 } from "lucide-react";
 import { useCatalogContinuation, useCatalogPage } from "../../catalog-page";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Product, Storefront } from "../../types";
@@ -57,6 +57,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
   const [visibleCount, setVisibleCount] = useState(12);
   const [cartPulse, setCartPulse] = useState(0);
   const [searchPage, setSearchPage] = useState(1);
+  const [searchPreview, setSearchPreview] = useState<string>();
+  const searchBackdropPress = useRef(false);
   const [panel, setPanel] = useState<Panel>();
   const [query, setQuery] = useState("");
   const [wishlist, setWishlist] = useState<Product[]>([]);
@@ -188,6 +190,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
     setQuery("");
     setDebouncedSearch("");
     setSearchPage(1);
+    setSearchPreview(undefined);
     setPanel("Search");
   }
 
@@ -264,7 +267,7 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
           <div className="muse-search-field">
             <input ref={searchRef} type="search" aria-label="Search products, brands or categories"
               placeholder="Search products, brands or categories" value={query} maxLength={100}
-              onChange={(event) => setQuery(event.currentTarget.value)} />
+              onChange={(event) => { setQuery(event.currentTarget.value); setSearchPreview(undefined); }} />
           </div>
           <div className="muse-search-results">
             {!search && <p className="muse-search-message">Type a product, brand or category to see results.</p>}
@@ -273,7 +276,8 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
             {readySearch && resultCount === 0 && <p className="muse-search-message" role="status">No products found for “{search}”.</p>}
             {matches.length > 0 && <ul aria-label="Search results">
               {matches.map((product) => <li key={product.id}>
-                <button type="button" className="muse-search-result" onClick={() => showProduct(product)}>
+                <button type="button" className="muse-search-result" aria-expanded={searchPreview === product.id}
+                  onClick={() => setSearchPreview((current) => current === product.id ? undefined : product.id)}>
                   <ProductPhoto product={product} />
                   <span><strong>{product.name}</strong><small>{product.brand || product.category}</small></span>
                   <span className="muse-search-price"><strong>{currency.format(product.price)}</strong>
@@ -282,6 +286,9 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
                     </small>}
                   </span>
                 </button>
+                {searchPreview === product.id && <div className="muse-search-preview">
+                  <button type="button" onClick={() => showProduct(product)}>View product <span aria-hidden="true">→</span></button>
+                </div>}
               </li>)}
             </ul>}
             {!!searching?.data?.catalogPage && searching.data.catalogPage.totalPages > 1 && <div className="muse-search-pagination">
@@ -337,6 +344,9 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
             <span key={cartPulse} className={cartPulse ? "count cart-bubble" : "count"}>{cartCount}</span>
           </button>
         </div>
+        <button className="header-search-mobile" type="button" onClick={showSearch}>
+          <Search size={18} aria-hidden="true" /> <span>Search products</span>
+        </button>
       </header>
       <nav aria-label="Product categories">{categoryButtons(categories)}</nav>
       <main>
@@ -541,7 +551,12 @@ export default function Muse({ store, slug }: { store: Storefront; slug: string 
         </div>
       </dialog>
       <dialog ref={dialogRef} className={panel === "Search" ? "muse-search-dialog" : undefined} aria-labelledby="muse-panel-title"
-        onClick={(event) => { if (panel === "Search" && event.target === event.currentTarget) setPanel(undefined); }}
+        onPointerDown={(event) => { searchBackdropPress.current = event.target === event.currentTarget; }}
+        onPointerCancel={() => { searchBackdropPress.current = false; }}
+        onClick={(event) => {
+          if (panel === "Search" && searchBackdropPress.current && event.target === event.currentTarget) setPanel(undefined);
+          searchBackdropPress.current = false;
+        }}
         onCancel={(event) => {
         event.preventDefault();
         setPanel(undefined);
